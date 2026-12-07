@@ -109,3 +109,5 @@ python -m scripts.train_full_discard data/rollouts/retreat-context --context
 Select **value-context** under **Opponent model** to use the same model for the advisor and all three AI seats. The discard panel shows average base ron and total tsumo payments for each tenpai continuation with publicly unseen waits. Red fives, visible indicators, legal yaku, melds, seat wind, round wind and own-discard furiten enter the calculation. The estimate excludes ura dora, ippatsu, honba and table sticks. A wait's availability and discard danger are scored separately. Earlier in a hand the policy values nearby suited draws and retains the trained direct dora-discard penalty.
 
 To reproduce the two seeded direct searches, run `python -m scripts.fit_hand_value data/rollouts/value-fit` and `python -m scripts.fit_hand_value data/rollouts/furiten-fit --furiten`. Use a fresh output directory for each run.
+
+The optional **value-calls** model uses value-context discards and compares the legal follow-up discards for otherwise tied chi shapes. Run `python -m scripts.compare_chi data/rollouts/chi-comparison` to reproduce the paired evaluation.

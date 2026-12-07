@@ -2,10 +2,11 @@
 
 from functools import partial
 import json
+import math
 from pathlib import Path
 
 from riichienv import ActionType as T, calculate_shanten
-from .efficiency import DiscardModel
+from .efficiency import DiscardModel, RED, dora_kind, improvement_kinds, unseen_counts
 
 POLICIES = Path(__file__).resolve().parents[1] / 'data/policies'
 
@@ -15,6 +16,8 @@ def simple(tile):
 
 
 class CallPolicy(DiscardModel):
+    compare_chi_shapes = False
+
     def __init__(self, weights, tanyao, value_gain):
         super().__init__(weights)
         self.tanyao = tanyao
@@ -33,6 +36,12 @@ class CallPolicy(DiscardModel):
         secured = any(m[0] // 4 in values and len({t // 4 for t in m}) == 1 for m in d.own_melds)
         before = calculate_shanten(list(d.hand))
         ranked = []
+        compare = self.compare_chi_shapes and len({
+            tuple(sorted(t // 4 for t in a.consume_tiles)) for _, a in calls if a.action_type == T.Chi
+        }) > 1
+        if compare:
+            unseen = unseen_counts(d)
+            bonuses = [dora_kind(t) for t in d.indicators]
         for i, a in calls:
             if d.trace:
                 d.trace.notes[i] = 'Call rules'
@@ -64,12 +73,29 @@ class CallPolicy(DiscardModel):
                     continue
                 if any(d.riichi) and distance > 0:
                     continue
-                ranked.append((gain, value_pon, sum(t in (16, 52, 88) for t in meld), -i))
+                continuation = 0.
+                if compare and a.action_type == T.Chi:
+                    waits = improvement_kinds(tuple(sorted(hand)), distance)
+                    copies = sum(unseen[t] for t in waits)
+                    lost = bonuses.count(tile // 4) + (tile in RED)
+                    continuation = self.weights[0] * math.log1p(copies) + self.weights[1] * lost
+                ranked.append((gain, value_pon, sum(t in RED for t in meld), continuation, -i))
                 if d.trace:
                     d.trace.metric = 'Shanten gain'
                     d.trace.detail = 'Compare the best follow-up discard for each eligible call. Ties favor a value pon, then more red fives in the meld.'
                     d.trace.scores[i] = max(gain, d.trace.scores.get(i, gain))
                     d.trace.notes[i] = 'Value pon' if value_pon else 'Eligible call'
+        if compare and ranked and d.trace:
+            priority = max(row[:3] for row in ranked)
+            finalists = {}
+            for row in ranked:
+                if row[:3] == priority:
+                    i = -row[-1]
+                    finalists[i] = max(finalists.get(i, -math.inf), row[-2])
+            if len(finalists) > 1:
+                d.trace.metric = 'Chi continuation score'
+                d.trace.detail = 'For calls tied on shanten gain, value pon and red tiles, compare the improving draws and dora cost of the next legal discard.'
+                d.trace.scores = finalists
         return -max(ranked)[-1] if ranked else super().act(d)
 
     def discard_candidates(self, d, candidates):
@@ -123,11 +149,17 @@ def full_discard(filename):
     return FullDiscard.load(filename)
 
 
+def value_calls():
+    policy = full_discard('value_context.json')
+    policy.compare_chi_shapes = True
+    return policy
+
+
 MATCH_POLICIES = {
     'calls': CallPolicy.load, 'calls-v2': champion, 'hand-v1': hand_v1,
     'retreat-rl': partial(full_discard, 'retreat_rl.json'),
     'retreat-expert': partial(full_discard, 'retreat_expert.json'),
     'retreat-context': partial(full_discard, 'retreat_context.json'),
-    'value-context': partial(full_discard, 'value_context.json'),
+    'value-context': partial(full_discard, 'value_context.json'), 'value-calls': value_calls,
 }
 DEFAULT_OPPONENT = 'value-context'

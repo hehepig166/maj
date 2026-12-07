@@ -1,6 +1,6 @@
 import unittest
-from riichienv import ActionType as T, parse_hand
-from maj.call_policy import CallPolicy, champion
+from riichienv import Action, ActionType as T, parse_hand
+from maj.call_policy import CallPolicy, champion, MATCH_POLICIES
 from maj.environment import engine, observe, run_match
 from maj.agents import Shanten
 from maj.efficiency import INITIAL
@@ -35,3 +35,16 @@ class CallTests(unittest.TestCase):
         self.assertTrue(any(e['type'] == 'pon' for e in g.mjai_log))
         self.assertTrue(any(e['type'] == 'hora' for e in g.mjai_log))
         self.assertEqual(sum(g.scores()), 100000)
+
+    def test_chi_direction_uses_the_next_legal_discard(self):
+        hand, melds = parse_hand('2346m45568p3s(p555z)')
+        consumed = lambda kinds: [next(t for t in hand if t // 4 == k) for k in kinds]
+        seven = 15 * 4
+        actions = (Action(T.Chi, seven, consumed((13,14))), Action(T.Chi, seven, consumed((14,16))), Action(T.Pass))
+        meld = tuple(melds[0].tiles)
+        d = replace(observe(engine().reset(seed=4)[0], trace=True), hand=tuple(hand),
+                    discards=((), (), (), (seven,)), own_melds=(meld,), hand_melds=tuple(melds),
+                    meld_tiles=meld, indicators=(44,), drawn_tile=None, legal=actions)
+        self.assertEqual(MATCH_POLICIES['value-context']().act(d), 0)
+        self.assertEqual(MATCH_POLICIES['value-calls']().act(d), 1)
+        self.assertGreater(d.trace.scores[1], d.trace.scores[0])
