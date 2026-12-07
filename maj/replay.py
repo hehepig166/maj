@@ -26,29 +26,42 @@ def action_label(decision, action):
 
 
 def policy_decision(d, chosen, *, conceal_alternatives=False):
-    """Serialize the actual decision. Unscored actions keep an empty numeric value."""
+    """Preserve raw policy values aligned with the engine's legal actions."""
     trace = d.trace
-    indices = list(range(len(d.legal)))
-    if conceal_alternatives:
-        # Only the move that appeared in the public log may have a tile label.
-        indices = [chosen, *sorted((i for i in trace.scores if i != chosen),
-                                   key=trace.scores.get, reverse=True)]
     labels, values, notes = [], [], []
-    for position, i in enumerate(indices):
+    for i, action in enumerate(d.legal):
         rep = trace.equivalent.get(i, i)
         values.append(trace.scores.get(rep))
         note = trace.notes.get(rep, '')
         if rep != i and rep in trace.scores:
             note = 'Equivalent copy'
-        notes.append('' if conceal_alternatives else note)
-        labels.append(f'Alternative {position}' if conceal_alternatives and i != chosen
-                      else action_label(d, d.legal[i]))
-    result = dict(seat=d.seat, options=labels, chosen=indices.index(chosen))
+        notes.append(note)
+        labels.append(action_label(d, action))
+    result = dict(seat=d.seat, options=labels, chosen=chosen)
     if trace.metric or trace.detail:
         result['analysis'] = dict(metric=trace.metric, detail=trace.detail, values=values, notes=notes)
         if trace.recommendation is not None:
             result['analysis']['recommendation'] = trace.recommendation
-    return result
+    return public_policy_decision(result) if conceal_alternatives else result
+
+
+def public_policy_decision(decision):
+    """Keep every distinct move's score while concealing unplayed tile names."""
+    options = decision['options']
+    chosen = decision['chosen']
+    analysis = decision.get('analysis')
+    # Match the grouping in the score panel before anonymizing the labels.
+    moves = list(zip(options, analysis['values'] if analysis else [None] * len(options)))
+    alternatives = set(moves) - {moves[chosen]}
+    # Order by score so anonymous labels reveal no hand ordering.
+    remaining = sorted((value for _, value in alternatives if value is not None), reverse=True)
+    values = [moves[chosen][1], *remaining, *([None] * (len(alternatives) - len(remaining)))]
+    public = dict(seat=decision['seat'], chosen=0,
+                  options=[options[chosen], *(f'Alternative {i}' for i in range(1, len(values)))])
+    if analysis:
+        public['analysis'] = dict(metric=analysis['metric'], detail=analysis['detail'],
+                                  values=values, notes=[''] * len(values))
+    return public
 
 
 def record(seed: int, agents: Sequence[Agent]) -> dict:

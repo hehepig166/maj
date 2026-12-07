@@ -91,6 +91,10 @@ class TableTests(unittest.TestCase):
                 win, = review['winners']
                 self.assertEqual((win['actor'], win['target'], win['tile'], win['melds']),
                                  (actor, target, tile, melds))
+                han, fu, yaku, points = (4, 25, 'Chiitoitsu', 9600) if actor == 0 else (3, 30, 'Tanyao', 4300)
+                self.assertEqual((win['han'], win['fu']), (han, fu))
+                self.assertIn(yaku, win['yaku'])
+                self.assertEqual(-sum(min(n, 0) for n in win['deltas']), points)
                 self.assertEqual(len(win['concealed']) + 1 + 3*len(melds), 14)
                 self.assertNotIn('hands', review)
                 self.assertEqual(review['scores'], table.game.scores())
@@ -123,6 +127,8 @@ class TableTests(unittest.TestCase):
         self.assertEqual([(w['actor'], w['target'], w['tile']) for w in state['winners']],
                          [(1, 0, 'E'), (2, 0, 'E'), (3, 0, 'E')])
         for win in state['winners']:
+            self.assertEqual((win['han'], win['fu']), (4, 50))
+            self.assertIn('Honitsu', win['yaku'])
             self.assertEqual(len(win['concealed']), 13)
             self.assertIn('E', win['concealed'])
         table.next_hand()

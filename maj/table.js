@@ -71,17 +71,19 @@ function drawBoard(s, events, watching) {
   }
   appliedEvents = events.length;
   const board = boardViewer.gameState.getState();
-  const players = board.players.map((p,i)=>({...p,
-    hand:i===0 ? s.hand.map(t=>t.tile) : Array(s.hand_sizes[i]).fill('?'),
-    score:s.scores[i], riichi:s.riichi[i]
-  }));
+  const players = board.players.map((p,i)=>{
+    const win = s.winners?.find(w=>w.actor===i);
+    let hand = i===0 ? s.hand.map(t=>t.tile) : Array(s.hand_sizes[i]).fill('?');
+    if (win) hand = [...win.concealed,win.tile];
+    return {...p, hand, score:s.scores[i], riichi:s.riichi[i]};
+  });
   const afterKan = ['ankan','daiminkan','kakan'].includes(board.lastEvent?.type) &&
     board.lastEvent.actor === s.draw_actor;
   const lastEvent = s.draw_actor == null || afterKan ? board.lastEvent : {type:'tsumo',actor:s.draw_actor};
-  boardViewer.renderer.render({...board,players, lastEvent,
+  boardViewer.renderer.render({...board,players, lastEvent:s.winners ? null : lastEvent,
     currentActor:s.draw_actor ?? board.currentActor,
     doraMarkers:s.indicators, wallRemaining:s.tiles_left, kyotaku:s.sticks
-  }, undefined, {showOpponentHands:false,showWaits:false});
+  }, undefined, {showOpponentHands:!!s.winners,showWaits:false});
   const round = el('board').querySelector('.center-display strong');
   round.textContent = roundName(s);
   const ownWind = el('board').querySelector('.center-wind-0');
@@ -98,11 +100,11 @@ function drawBoard(s, events, watching) {
   el('docked-hand').hidden = true;
   const legal = new Map(s.actions.flatMap((a,i)=>a.hand == null ? [] : [[a.hand,i]]));
   for (const [i,node] of el('board').querySelectorAll('.own-tile-3d').entries()) {
-    if (s.hand[i].drawn) node.style.marginLeft = '28px';
+    if (!s.winners && s.hand[i].drawn) node.style.marginLeft = '28px';
     const action = legal.get(i);
     const enabled = !watching && !s.done && action !== undefined;
     node.setAttribute('role',enabled ? 'button' : 'img');
-    node.setAttribute('aria-label',(enabled ? 'Discard ' : '')+pretty(s.hand[i].tile));
+    node.setAttribute('aria-label',(enabled ? 'Discard ' : '')+pretty(players[0].hand[i]));
     if (!enabled) continue;
     node.tabIndex = 0;
     node.onclick = ()=>post('/move',{action});
@@ -113,6 +115,18 @@ function drawBoard(s, events, watching) {
       }
     };
   }
+  const racks = el('board').querySelectorAll('.opp-tiles-inner');
+  for (const win of s.winners || []) {
+    const rack = win.actor===0 ? el('board').querySelector('.own-tiles-3d') : racks[win.actor-1];
+    const winningTile = rack.lastElementChild;
+    winningTile.classList.add('winning-tile');
+    winningTile.style.marginLeft = (winningTile.offsetWidth*0.25)+'px';
+    winningTile.title = 'Winning tile · '+pretty(win.tile);
+    winningTile.setAttribute('aria-label',winningTile.title);
+    const seat = el('board').querySelector('.player-panel-3d[data-viewpoint="'+win.actor+'"]');
+    seat.classList.add('winning-seat');
+    seat.querySelector('.player-name').textContent = names[win.actor]+' · '+(win.actor===win.target?'Tsumo':'Ron');
+  }
 }
 function roundName(s) { return winds[s.wind]+handNumbers[s.number-1]+'局'; }
 function button(parent, text, callback, primary = false) {
@@ -120,37 +134,26 @@ function button(parent, text, callback, primary = false) {
   b.onclick = callback;
   return b;
 }
-function showWinningHands(s) {
-  const review = el('win-review');
-  const wasHidden = review.hidden;
-  review.hidden = !s.winners?.length;
-  if (review.hidden) return;
-  el('win-round').textContent = roundName(s)+' · '+s.honba+'本場';
-  el('win-title').textContent = s.winners.length===1 ? 'Winning hand' : 'Winning hands';
-  const hands = el('winning-hands');
-  hands.replaceChildren();
+function showScoreBreakdown(s) {
+  const panel = el('hand-details');
+  panel.replaceChildren();
   for (const win of s.winners) {
-    const card = add(hands,'section','','winner');
-    const heading = add(card,'div','','win-heading');
-    add(heading,'strong',seatWind(win.actor,s.dealer)+' · '+names[win.actor]);
+    const card = add(panel,'article');
     const method = win.actor===win.target ? 'Tsumo' : 'Ron from '+names[win.target];
-    add(heading,'span',method+' · +'+numbers.format(win.deltas[win.actor]));
-    const tiles = add(card,'div','','win-tiles');
-    const closed = add(tiles,'div','','win-group');
-    win.concealed.forEach(t=>tile(closed,t));
-    const winning = tile(tiles,win.tile);
-    winning.classList.add('winning-tile');
-    winning.title = 'Winning tile · '+pretty(win.tile);
-    winning.setAttribute('aria-label',winning.title);
-    for (const set of win.melds) {
-      const group = add(tiles,'div','','win-group win-meld');
-      group.setAttribute('role','group');
-      group.setAttribute('aria-label','Meld');
-      set.forEach(t=>tile(group,t));
-    }
+    add(card,'h3',seatWind(win.actor,s.dealer)+' · '+names[win.actor]+' · '+method);
+    const paid = -win.deltas.reduce((sum,delta)=>sum+Math.min(0,delta),0);
+    const score = [win.yakuman ? 'Yakuman' : '',win.han+' han',win.fu ? win.fu+' fu' : '',
+                   numbers.format(paid)+' points'].filter(Boolean);
+    add(card,'p',score.join(' · '),'hand-score');
+    if (win.yaku.length) add(card,'p',win.yaku.join(' · '));
+    const payments = [];
+    win.deltas.forEach((delta,seat)=>{
+      if (delta<0) payments.push(names[seat]+' paid '+numbers.format(-delta));
+    });
+    const sticks = win.deltas[win.actor] - paid;
+    if (sticks>0) payments.push(numbers.format(sticks)+' from riichi sticks');
+    add(card,'p',payments.join(' · '),'payments');
   }
-  el('next-hand').textContent = s.done ? 'View final standings' : 'Next hand';
-  if (wasHidden) el('win-title').focus({preventScroll:true});
 }
 function highlightTiles(hand,tiles) {
   const remaining = [...tiles];
@@ -164,7 +167,25 @@ function decision(s,events,watching) {
   const last = events.at(-1);
   el('call-tray').hidden = true;
   for (const id of ['actions','focus','playback-controls']) el(id).replaceChildren();
-  if (s.done || s.winners) return;
+  const details = el('hand-details');
+  details.hidden = true;
+  if (s.winners?.length) {
+    el('call-tray').hidden = false;
+    const next = button(el('actions'),s.done ? 'View final standings' : 'Next hand',()=>post('/next',{}),true);
+    next.id = 'next-hand';
+    const toggle = button(el('actions'),'Score details',()=>{
+      details.hidden = !details.hidden;
+      toggle.setAttribute('aria-expanded',String(!details.hidden));
+      if (!details.hidden) {
+        showScoreBreakdown(s);
+        details.scrollIntoView({block:'nearest'});
+      }
+    });
+    toggle.setAttribute('aria-controls',details.id);
+    toggle.setAttribute('aria-expanded','false');
+    return;
+  }
+  if (s.done) return;
   const cuts = s.actions.some(a=>a.hand !== null);
   el('turn-label').textContent = watching ? 'At the table' : 'Your turn';
   el('prompt').textContent = watching ? 'Opponents are playing' : cuts ? 'Choose a discard' : 'Respond to the table';
@@ -289,7 +310,6 @@ function paint(s,events,watching) {
   document.getElementById('policy').textContent = s.policy;
   drawBoard(s,events,watching);
   el('decision').hidden = s.done || !!s.winners; el('final').hidden = !s.done || !!s.winners;
-  showWinningHands(s);
   decision(s,events,watching);
   placeCalls();
   el('history').replaceChildren();
@@ -344,7 +364,6 @@ async function post(url,fields) {
   } catch(e) {el('error').textContent=e.message+' Reload to resume.';} finally {busy=false;}
 }
 el('again').onclick=()=>post('/new',{});
-el('next-hand').onclick=()=>post('/next',{});
 const pace = el('pace');
 try {
   // Previous versions stored the preset in milliseconds.

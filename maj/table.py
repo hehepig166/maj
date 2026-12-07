@@ -9,7 +9,7 @@ from riichienv.convert import tid_to_mjai
 
 from .call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
 from .environment import engine, observe
-from .replay import action_label, policy_decision, record
+from .replay import action_label, policy_decision, public_policy_decision, record
 
 
 class Table:
@@ -66,7 +66,7 @@ class Table:
                     if seat in decisions and event['type'] == json.loads(moves[seat].to_mjai())['type']:
                         d, i = decisions.pop(seat)
                         self.policy_history[event_id] = policy_decision(d, i)
-                        public = policy_decision(d, i, conceal_alternatives=True)
+                        public = public_policy_decision(self.policy_history[event_id])
                         self.recent_policy.append(dict(public, event=event_id))
                 self.recent_policy = self.recent_policy[-3:]
             if self.review is not None:
@@ -79,6 +79,13 @@ class Table:
         # and reveal only players whose wins the engine actually awards.
         board = self.state(watching=True)
         observations = self.pending
+        # RiichiEnv clears win_results when it deals the next hand. Settle a
+        # copy from zero balances so the first payment ends that copy's match
+        # and retains the engine's exact han, fu and yaku for every winner.
+        settlement = self.game.clone()
+        settlement.set_scores([0] * 4)
+        settlement.step(moves)
+        breakdowns = settlement.win_results
         log_start = len(self.game.mjai_log)
         self.pending = self.game.step(moves)
         winners = []
@@ -91,7 +98,10 @@ class Table:
             tile = winning_moves[seat].tile
             concealed = sorted(t for t in raw.hand if t != tile)
             result = dict(actor=seat, target=event['target'], deltas=event['deltas'])
+            score = breakdowns[seat]
             winners.append(dict(
+                han=score.han, fu=score.fu, yakuman=score.yakuman,
+                yaku=[y.name_en for y in score.yaku_list()],
                 **result, tile=tid_to_mjai(tile), concealed=list(map(tid_to_mjai, concealed)),
                 melds=[list(map(tid_to_mjai, m.tiles)) for m in raw.melds[seat]],
             ))

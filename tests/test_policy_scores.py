@@ -32,6 +32,8 @@ class PolicyScoreTests(unittest.TestCase):
             self.assertEqual(public['options'][0], full['options'][full['chosen']])
             self.assertTrue(all(o.startswith('Alternative ') for o in public['options'][1:]))
             self.assertEqual(public['analysis']['values'][0], full['analysis']['values'][full['chosen']])
+            distinct = set(zip(full['options'], full['analysis']['values']))
+            self.assertCountEqual(public['analysis']['values'], [v for _, v in distinct])
         policy = hand_v1()
         while not table.game.done():
             if table.review:

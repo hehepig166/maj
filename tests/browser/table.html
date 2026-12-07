@@ -127,10 +127,21 @@ async function run() {
     analysis:{metric:'Policy score',detail:'Test scores',values:[-0.5,1.25,null],notes:['','','Higher shanten']}};
   table.paint({...testState,hint},[],false);
   panel.open=true; await settle();
-  const scored=page.querySelectorAll('#policy-choices .policy-number');
-  if ([...scored].map(n=>n.textContent).join(',')!=='1.25,-0.5' ||
+  const displayed = () => [...page.querySelectorAll('#policy-choices .policy-number')].map(n=>n.textContent).join(',');
+  if (displayed()!=='85.2%,14.8%,0%' || page.querySelector('#policy-choices details') ||
       !page.querySelector('#policy-choices .policy-selected').textContent.includes('discard 6p') ||
-      !page.querySelector('#policy-choices .policy-others').textContent.includes('Higher shanten')) throw Error('Policy score ordering or filtering failed');
+      !page.querySelector('#policy-choices .policy-row:last-child').textContent.includes('Higher shanten')) throw Error('Flat softmax scores failed');
+  const casesToScore = [
+    [['A','B','C','B'],[9999,10000,null,10000],'Policy score','73.1%,26.9%,0%'],
+    [['A','B','C'],[1,2,null],'Shanten','73.1%,26.9%,0%'],
+    [['Ron','Pass'],[null,null],'','0%,0%'],
+    [['A','B'],[0,null],'Policy score','100%,0%']
+  ];
+  for (const [options,values,metric,expected] of casesToScore) {
+    const sample = {...hint,options,analysis:{...hint.analysis,metric,values}};
+    table.paint({...testState,hint:sample},[],false);
+    if (displayed()!==expected) throw Error('Score normalization failed for '+expected);
+  }
   panel.open=false;
   const suitedTiles = ['3p','1m','7s','5pr','5mr','5sr'];
   const hand = testState.hand.map((t,i)=>({...t,tile:suitedTiles[i] ?? t.tile}));
@@ -185,33 +196,39 @@ async function run() {
   table.paint(testState,[],true);
   if (!page.querySelector('#call-tray').hidden || !page.querySelector('#playback-controls button')) throw Error('Playback controls misplaced');
   const winner = {actor:2,target:2,concealed:Array(10).fill('3p'),melds:[['3s','4s','5sr']],
-    tile:'5pr',deltas:[-1000,-1000,3000,-1000]};
-  const review = {...testState,revision:20,actions:[],winners:[winner]};
+    tile:'5pr',deltas:[-2100,-1100,5300,-1100],han:3,fu:30,yaku:['Tanyao','Dora'],yakuman:false};
+  const events = [{kind:'dahai',actor:1,tile:'3s'},{kind:'chi',actor:2,target:1,tile:'3s',consumed:['4s','5sr']}];
+  const review = {...testState,hand_id:'review',revision:20,actions:[],board_events:events,winners:[winner]};
   const byId = id=>page.getElementById(id);
   table.show({...review,ai_frames:[testState]});
   byId('pace').value = 0;
   byId('pace').dispatchEvent(new Event('input'));
-  if (byId('win-review').hidden || byId('next-hand').textContent!=='Next hand' ||
-      byId('winning-hands').querySelectorAll('.tile').length!==14 ||
-      !byId('winning-hands').querySelector('.winning-tile[aria-label="Winning tile · 5pr"]') ||
-      byId('winning-hands').querySelectorAll('.win-meld .tile').length!==3 ||
-      !byId('winning-hands').textContent.includes('Tsumo') ||
-      page.querySelector('.own-tile-3d[role=button]') || !byId('decision').hidden || continuations.length) throw Error('Win review did not pause with the full hand');
+  const racks = [...page.querySelectorAll('.opp-tiles-inner')];
+  if (byId('next-hand').textContent!=='Next hand' || !byId('hand-details').hidden ||
+      racks[1].children.length!==11 || !racks[1].querySelector('.winning-tile[aria-label="Winning tile · 5pr"]') ||
+      page.querySelectorAll('.opp-meld-group').length!==1 || page.querySelectorAll('.opp-tiles-inner > :not(.tile-face-down)').length!==11 ||
+      !page.querySelector('.winning-seat').textContent.includes('Tsumo') ||
+      page.querySelector('.own-tile-3d[role=button]') || continuations.length) throw Error('Open tsumo did not pause on its own rack');
+  const toggle = page.querySelector('[aria-controls="hand-details"]');
+  toggle.click();
+  if (byId('hand-details').hidden || !byId('hand-details').textContent.includes('3 han · 30 fu · 4,300 points') ||
+      !byId('hand-details').textContent.includes('1,000 from riichi sticks')) throw Error('Hand payments incorrect');
+  toggle.click();
+  if (!byId('hand-details').hidden || continuations.length) throw Error('Score details advanced the game');
   byId('next-hand').click();
   await new Promise(resolve=>setTimeout(resolve,0));
-  if (continuations.length!==1 || continuations[0].revision!==20 || !byId('win-review').hidden) throw Error('Next hand did not continue once');
-  const ron = [1,2,3].map(actor=>({...winner,actor,target:0}));
+  if (continuations.length!==1 || continuations[0].revision!==20 || byId('next-hand')) throw Error('Next hand did not continue once');
+  const ron = [1,2,3].map(actor=>({...winner,actor,target:0,concealed:Array(13).fill('E'),melds:[]}));
   for (const [w,h] of [[320,568],[667,375],[1280,650]]) {
     frame.style.width=w+'px'; frame.style.height=h+'px'; await settle();
-    table.show({...review,done:true,ranks:[4,1,2,3],winners:ron});
+    table.show({...review,hand_id:'multiple',board_events:[],done:true,ranks:[4,1,2,3],winners:ron});
     await settle();
     if (!byId('final').hidden || byId('next-hand').textContent!=='View final standings' ||
-        byId('winning-hands').querySelectorAll('.winner').length!==3 ||
-        !byId('winning-hands').textContent.includes('Ron from You')) throw Error('Final multiple-ron review failed');
-    const board = byId('table').getBoundingClientRect(), next=byId('next-hand').getBoundingClientRect();
-    if (next.bottom>board.bottom || next.top<board.top || byId('winning-hands').scrollWidth>byId('winning-hands').clientWidth+1) {
-      throw Error('Winning hand or continue button exceeds table at '+w+' px');
-    }
+        !byId('hand-details').hidden || page.querySelectorAll('.opp-tiles-inner > .winning-tile').length!==3 ||
+        page.querySelectorAll('.opp-tiles-inner > :not(.tile-face-down)').length!==42) throw Error('Final multiple-ron reveal failed');
+    const rack = page.querySelector('.own-tile-3d').getBoundingClientRect(), river = page.querySelector('.center-info-3d').getBoundingClientRect();
+    const tray = byId('actions').getBoundingClientRect(), board=byId('table').getBoundingClientRect();
+    if (tray.bottom>rack.top+1 || tray.top<river.bottom-1 || Math.abs(tray.left+tray.right-board.left-board.right)>2) throw Error('Post-win controls misplaced at '+w+' px');
   }
   result.textContent = 'Passed shared 3D board, native melds, one-tap play, hidden hands, win review and viewport checks.';
   result.dataset.status = 'passed';
