@@ -35,6 +35,7 @@ def main():
     assets = {
         '/': ('table.html', 'text/html; charset=utf-8'),
         '/table.css': ('table.css', 'text/css; charset=utf-8'),
+        '/winning_discard.css': ('winning_discard.css', 'text/css; charset=utf-8'),
         '/table.js': ('table.js', 'text/javascript; charset=utf-8'),
         '/policy_scores.js': ('policy_scores.js', 'text/javascript; charset=utf-8'),
         '/policy_scores.css': ('policy_scores.css', 'text/css; charset=utf-8'),

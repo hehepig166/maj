@@ -74,7 +74,7 @@ function drawBoard(s, events, watching) {
   const players = board.players.map((p,i)=>{
     const win = s.winners?.find(w=>w.actor===i);
     let hand = i===0 ? s.hand.map(t=>t.tile) : Array(s.hand_sizes[i]).fill('?');
-    if (win) hand = [...win.concealed,win.tile];
+    if (win) hand = win.actor === win.target ? [...win.concealed,win.tile] : win.concealed;
     return {...p, hand, score:s.scores[i], riichi:s.riichi[i]};
   });
   const afterKan = ['ankan','daiminkan','kakan'].includes(board.lastEvent?.type) &&
@@ -90,7 +90,11 @@ function drawBoard(s, events, watching) {
   ownWind.title = '自風 '+seatWind(0,s.dealer);
   ownWind.setAttribute('aria-label',ownWind.title);
   const last = events.at(-1);
-  if (last?.kind === 'dahai') {
+  const ron = s.winners?.find(w => w.actor !== w.target && last?.kind === 'dahai' &&
+    w.target === last.actor && w.tile === last.tile);
+  if (ron) el('board').dataset.ronFrom = ron.target;
+  else delete el('board').dataset.ronFrom;
+  if (last?.kind === 'dahai' && !s.winners) {
     const river = el('board').querySelectorAll('.river-3d')[last.actor];
     const offered = Array.from(river.querySelectorAll('.river-row-3d > div')).at(-1);
     offered?.classList.add('latest-discard');
@@ -117,12 +121,14 @@ function drawBoard(s, events, watching) {
   }
   const racks = el('board').querySelectorAll('.opp-tiles-inner');
   for (const win of s.winners || []) {
-    const rack = win.actor===0 ? el('board').querySelector('.own-tiles-3d') : racks[win.actor-1];
-    const winningTile = rack.lastElementChild;
-    winningTile.classList.add('winning-tile');
-    winningTile.style.marginLeft = (winningTile.offsetWidth*0.25)+'px';
-    winningTile.title = 'Winning tile · '+pretty(win.tile);
-    winningTile.setAttribute('aria-label',winningTile.title);
+    if (win.actor === win.target) {
+      const rack = win.actor===0 ? el('board').querySelector('.own-tiles-3d') : racks[win.actor-1];
+      const winningTile = rack.lastElementChild;
+      winningTile.classList.add('winning-tile');
+      winningTile.style.marginLeft = (winningTile.offsetWidth*0.25)+'px';
+      winningTile.title = 'Winning tile · '+pretty(win.tile);
+      winningTile.setAttribute('aria-label',winningTile.title);
+    }
     const seat = el('board').querySelector('.player-panel-3d[data-viewpoint="'+win.actor+'"]');
     seat.classList.add('winning-seat');
     seat.querySelector('.player-name').textContent = names[win.actor]+' · '+(win.actor===win.target?'Tsumo':'Ron');

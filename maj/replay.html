@@ -23,6 +23,7 @@ details>summary{cursor:pointer}
 .score{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-top:7px}
 .score span:last-child,.meta{font-variant-numeric:tabular-nums}
 @media(max-width:850px){.workspace{grid-template-columns:1fr}.panel{padding:14px}.meta{max-width:50%;text-align:right}main{padding-top:10px}}
+/* WINNING_DISCARD_STYLE */
 /* POLICY_STYLE */
 </style>
 </head>
@@ -60,8 +61,21 @@ rounds.forEach((e,i) => byId('hand').add(new Option(winds[e.bakaze]+' '+e.kyoku+
 const viewer = RiichiViewer.mount(byId('board'), {
   log: match.log, renderer: '3d', language: 'en', initialPosition:{step:match.start_event ?? positions[0]}
 });
+// A multi-ron sequence has one source tile. Keep it marked through end_kyoku.
+function ronSource(step) {
+  let i = step - 1;
+  if (events[i]?.type === 'end_kyoku') i--;
+  const win = events[i];
+  if (win?.type !== 'hora' || win.actor === win.target) return;
+  while (['hora','reach_accepted','dora'].includes(events[i]?.type)) i--;
+  const source = events[i];
+  if (source?.type === 'dahai' && source.actor === win.target) return source.actor;
+}
 function paint() {
   const {step,kyokuIndex,totalSteps} = viewer.getPosition();
+  const source = ronSource(step);
+  if (source === undefined) delete byId('board').dataset.ronFrom;
+  else byId('board').dataset.ronFrom = source;
   byId('hand').value = kyokuIndex;
   byId('prev').disabled = step <= positions[0];
   byId('next').disabled = step >= positions[positions.length-1];

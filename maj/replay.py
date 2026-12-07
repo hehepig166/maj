@@ -144,5 +144,6 @@ def replay_html(replay: dict) -> str:
     assets = files('maj')
     template = assets.joinpath('replay.html').read_text(encoding='utf-8')
     return (template.replace('/* POLICY_STYLE */', assets.joinpath('policy_scores.css').read_text())
+            .replace('/* WINNING_DISCARD_STYLE */', assets.joinpath('winning_discard.css').read_text())
             .replace('/* POLICY_SCRIPT */', assets.joinpath('policy_scores.js').read_text())
             .replace('/* VIEWER_BUNDLE */', bundle).replace('<!-- MATCH_DATA -->', payload))

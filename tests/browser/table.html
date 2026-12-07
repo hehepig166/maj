@@ -94,7 +94,7 @@ async function checkCalls(table, page, width) {
 }
 
 async function run() {
-  const [html,css,js,scoreJs,scoreCss] = await Promise.all(['table.html','table.css','table.js','policy_scores.js','policy_scores.css'].map(async name => {
+  const [html,css,js,scoreJs,scoreCss,winCss] = await Promise.all(['table.html','table.css','table.js','policy_scores.js','policy_scores.css','winning_discard.css'].map(async name => {
     const response = await fetch('../../maj/'+name);
     if (!response.ok) throw Error('Could not load '+name);
     return response.text();
@@ -103,7 +103,7 @@ async function run() {
   doc.querySelectorAll('script[src]').forEach(script=>script.remove());
   doc.querySelectorAll('link[rel="stylesheet"]').forEach(link=>link.remove());
   const style = doc.createElement('style');
-  style.textContent = css.replace('/tiles.png',new URL('../../maj/assets/tiles.png',location.href).href)+scoreCss;
+  style.textContent = css.replace('/tiles.png',new URL('../../maj/assets/tiles.png',location.href).href)+scoreCss+winCss;
   doc.head.append(style);
   const loaded = new Promise(resolve=>{frame.onload=resolve;});
   frame.srcdoc = '<!doctype html>'+doc.documentElement.outerHTML;
@@ -223,17 +223,31 @@ async function run() {
   await new Promise(resolve=>setTimeout(resolve,0));
   if (continuations.length!==1 || continuations[0].revision!==20 || byId('next-hand')) throw Error('Next hand did not continue once');
   const ron = [1,2,3].map(actor=>({...winner,actor,target:0,concealed:Array(13).fill('E'),melds:[]}));
+  const throws = ['5p','1p','2p','3p','4p','7p','8p','5pr'].map(tile=>({kind:'dahai',actor:0,tile}));
+  const markedDiscards = () => [...page.querySelectorAll('.river-row-3d > div')].filter(tile=>
+    table.getComputedStyle(tile).outlineStyle === 'solid');
   for (const [w,h] of [[320,568],[667,375],[1280,650]]) {
     frame.style.width=w+'px'; frame.style.height=h+'px'; await settle();
-    table.show({...review,hand_id:'multiple',board_events:[],done:true,ranks:[4,1,2,3],winners:ron});
+    table.show({...review,hand_id:'multiple',board_events:throws,done:true,ranks:[4,1,2,3],winners:ron});
     await settle();
     if (!byId('final').hidden || byId('next-hand').textContent!=='View final standings' ||
-        !byId('hand-details').hidden || page.querySelectorAll('.opp-tiles-inner > .winning-tile').length!==3 ||
-        page.querySelectorAll('.opp-tiles-inner > :not(.tile-face-down)').length!==42) throw Error('Final multiple-ron reveal failed');
+        !byId('hand-details').hidden || page.querySelector('.winning-tile') || page.querySelectorAll('.winning-seat').length!==3 ||
+        markedDiscards().length!==1 || markedDiscards()[0]!==page.querySelectorAll('.river-row-3d > div')[7] ||
+        page.querySelectorAll('.opp-tiles-inner > :not(.tile-face-down)').length!==39) throw Error('Final multiple-ron reveal failed');
     const rack = page.querySelector('.own-tile-3d').getBoundingClientRect(), river = page.querySelector('.center-info-3d').getBoundingClientRect();
     const tray = byId('actions').getBoundingClientRect(), board=byId('table').getBoundingClientRect();
     if (tray.bottom>rack.top+1 || tray.top<river.bottom-1 || Math.abs(tray.left+tray.right-board.left-board.right)>2) throw Error('Post-win controls misplaced at '+w+' px');
   }
+  const ownRon = {...winner,actor:0,target:3,tile:'7p',concealed:['7p', ...Array(12).fill('1m')],melds:[]};
+  table.show({...review,hand_id:'own-ron',board_events:[{kind:'dahai',actor:3,tile:'7p'}],winners:[ownRon]});
+  if (page.querySelectorAll('.own-tile-3d').length!==13 || page.querySelector('.winning-tile') ||
+      markedDiscards().length!==1 || !page.querySelectorAll('.river-3d')[3].contains(markedDiscards()[0]))
+    throw Error('Ron from the left should highlight its river and reveal only the original hand');
+  const kanEvents = [{kind:'dahai',actor:1,tile:'7p'}, {kind:'pon',actor:3,target:1,tile:'7p',consumed:['7p','7p']},
+    {kind:'dahai',actor:3,tile:'9s'}, {kind:'kakan',actor:3,tile:'7p'}];
+  table.show({...review,hand_id:'robbed-kan',board_events:kanEvents,winners:[ownRon]});
+  if (markedDiscards().length || page.querySelector('.winning-tile') || page.querySelectorAll('.own-tile-3d').length!==13)
+    throw Error('Robbing a kan must not mark a previous discard or add a tile to the winner');
   result.textContent = 'Passed shared 3D board, native melds, one-tap play, hidden hands, win review and viewport checks.';
   result.dataset.status = 'passed';
 }
