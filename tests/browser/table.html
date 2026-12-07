@@ -243,16 +243,30 @@ async function run() {
   if (page.querySelectorAll('.own-tile-3d').length!==13 || page.querySelector('.winning-tile') ||
       markedDiscards().length!==1 || !page.querySelectorAll('.river-3d')[3].contains(markedDiscards()[0]))
     throw Error('Ron from the left should highlight its river and reveal only the original hand');
-  // South 3 regression: the across player's drawn 2m is shaded on its raised face.
-  const acrossEvents = [{kind:'dahai',actor:2,tile:'4s'}, {kind:'dahai',actor:2,tile:'2m',tsumogiri:true}];
-  table.show({...review,hand_id:'across-2m',board_events:acrossEvents,winners:[{...ownRon,actor:3,target:2,tile:'2m'}]});
-  const [marked] = markedDiscards();
-  const face = marked?.querySelector('.tile-3d-top');
-  const shade = face && [...face.children].find(n => n.style.backgroundColor);
-  if (markedDiscards().length!==1 || marked.title!=='2m' || !page.querySelectorAll('.river-3d')[2].contains(marked) ||
-      !shade || table.getComputedStyle(face,'::after').boxShadow==='none' ||
-      Number(table.getComputedStyle(face,'::after').zIndex)<=Number(table.getComputedStyle(shade).zIndex))
-    throw Error('Winning 2m must be marked above the shading on its raised face');
+  // The saved South 3 deal-in was a drawn 2m. Exercise the same tile in every
+  // river, including a sideways riichi discard and earlier identical copies.
+  for (const target of [0,1,2,3]) {
+    for (const mode of ['hand','draw','riichi']) {
+      const events = [0,1,2,3].map(actor=>({kind:'dahai',actor,tile:actor===target?'4s':'2m'}));
+      if (mode==='riichi') events.push({kind:'reach',actor:target});
+      events.push({kind:'dahai',actor:target,tile:'2m',tsumogiri:mode==='draw'});
+      const win = {...ownRon,actor:(target+1)%4,target,tile:'2m'};
+      table.show({...review,hand_id:target+mode,board_events:events,winners:[win]});
+      await settle();
+      const tile = page.querySelectorAll('.river-3d')[target].querySelectorAll('.river-row-3d > div')[1];
+      const tintedBodies = [...page.querySelectorAll('.river-3d .tile-body-image')].filter(
+        body=>table.getComputedStyle(body).filter.includes('drop-shadow'));
+      const face = tile.querySelector('.tile-3d-top');
+      const wash = table.getComputedStyle(face,'::after');
+      const shade = [...face.children].find(n=>n.style.backgroundColor);
+      if (markedDiscards().length!==1 || markedDiscards()[0]!==tile || tile.title!=='2m' ||
+          tintedBodies.length!==1 || tintedBodies[0].parentElement!==tile ||
+          wash.backgroundColor!=='rgba(233, 56, 68, 0.43)' || wash.boxShadow!=='none' ||
+          (mode==='draw' && (!shade || Number(wash.zIndex)<=Number(table.getComputedStyle(shade).zIndex))) ||
+          (mode==='riichi' && !tile.classList.contains('table-tile-rotated')))
+        throw Error('Incorrect ron tint for seat '+target+' on a '+mode+' discard');
+    }
+  }
   const kanEvents = [{kind:'dahai',actor:1,tile:'7p'}, {kind:'pon',actor:3,target:1,tile:'7p',consumed:['7p','7p']},
     {kind:'dahai',actor:3,tile:'9s'}, {kind:'kakan',actor:3,tile:'7p'}];
   table.show({...review,hand_id:'robbed-kan',board_events:kanEvents,winners:[ownRon]});
