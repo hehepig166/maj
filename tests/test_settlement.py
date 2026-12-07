@@ -39,3 +39,15 @@ class SettlementTests(unittest.TestCase):
         self.assertEqual(calculate_score(4, 30, False, False, 0).pay_ron, 7700)
         self.assertEqual(calculate_score(4, 30, True, False, 0).pay_ron, 11600)
         self.assertEqual(calculate_score(5, 30, False, False, 1).pay_ron, 8300)
+
+    def test_zero_score_continues(self):
+        game = engine()
+        p = game.reset(wall=triple_ron_wall(), seed=8, scores=[24000, 25000, 25000, 26000])
+        discard = next(a for a in p[0].legal_actions()
+                       if a.action_type == ActionType.Discard and a.tile == 108)
+        p = game.step({0: discard})
+        game.step({s: next(a for a in o.legal_actions() if a.action_type == ActionType.Ron)
+                   for s, o in p.items()})
+        self.assertEqual(game.scores(), [0, 33000, 33000, 34000])
+        self.assertFalse(game.done())
+        self.assertEqual(game.oya, 1)
