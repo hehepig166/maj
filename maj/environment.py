@@ -43,6 +43,7 @@ class Decision:
     open_meld_counts: tuple[int, ...] = (0, 0, 0, 0)
     # Bit sets of tile kinds discarded since each player's accepted riichi.
     passed_since_riichi: tuple[int, ...] = (0, 0, 0, 0)
+    passed_ron_after_riichi: bool = False
 
 
 class Agent(Protocol):
@@ -56,6 +57,7 @@ class DiscardHistory:
     def __init__(self):
         self.hand_id = None
         self.passed = (0, 0, 0, 0)
+        self.declined_ron = set()
 
     @staticmethod
     def hand_key(obs):
@@ -65,11 +67,21 @@ class DiscardHistory:
         return self.passed if self.hand_key(obs) == self.hand_id else (0, 0, 0, 0)
 
     def record(self, pending, moves):
+        if not moves:
+            return
+        key = self.hand_key(next(iter(pending.values())))
+        if key != self.hand_id:
+            self.hand_id = key
+            self.passed = (0, 0, 0, 0)
+            self.declined_ron.clear()
         for seat, action in moves.items():
+            if action.action_type in (ActionType.Pass, ActionType.Chi, ActionType.Pon, ActionType.Daiminkan):
+                obs = pending[seat]
+                if obs.riichi_declared[seat] and any(a.action_type == ActionType.Ron for a in obs.legal_actions()):
+                    self.declined_ron.add(seat)
             if action.action_type == ActionType.Discard:
                 obs = pending[seat]
                 passed = self.masks(obs)
-                self.hand_id = self.hand_key(obs)
                 bit = 1 << (action.tile // 4)
                 self.passed = tuple((mask | bit) if ready else mask
                                     for mask, ready in zip(passed, obs.riichi_declared))
@@ -88,6 +100,7 @@ def observe(obs, *, trace=False, history=None):
         PolicyTrace() if trace else None, tuple(melds[obs.player_id]),
         tuple(sum(m.opened for m in player) for player in melds),
         history.masks(obs) if history is not None else (0, 0, 0, 0),
+        history is not None and history.hand_id == history.hand_key(obs) and obs.player_id in history.declined_ron,
     )
 
 

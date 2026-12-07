@@ -130,3 +130,18 @@ python -m scripts.fit_ron_policy data/rollouts/ron-transfer --compare-silent dat
 ```
 
 The policy tests load the corresponding frozen predictor files from `data/policies/`. The two prediction runs write a reproducible `predictor.json` and a `summary.json` each. The mixed run evaluates the previous predictor on identical positions. The transfer run holds the discard weights fixed and swaps the predictor across two lineups. The reported probabilities describe these simulated opponents. Human-game calibration is still unmeasured.
+
+### Own win chance, wait value and yaku
+
+Select **wait-value** in **Opponent model** to compare a discard's deal-in risk with your own winning chances. In **AI policy scores**, a tenpai discard shows the number of publicly unseen copies that allow ordinary ron and tsumo and the estimated win probability for each route. The riichi option names its planned discard and shows the forecast after declaring. Unseen copies may be in the wall, the dead wall or an opponent's hand.
+
+The forecast uses simulated outcomes from comparable tenpai decisions. It follows the current wait until the hand ends or a discard changes the waits, declaration or number of open melds. A candidate's extra offensive score uses ron and tsumo probabilities multiplied by their respective mean eligible payments. Furiten blocks ron across the entire wait. A closed hand can still win by self-draw. Passing an offered ron after riichi blocks subsequent ron for that seat until the next hand.
+
+Before tenpai the policy also recognizes nearby routes to iipeikou, sanshoku doujun, honitsu, chinitsu, daisangen and kokushi musou. The early shape bonus is bounded. The engine evaluates the actual completed hand, including competing decompositions and open-hand restrictions. Chi and pon still use the existing value-honor and open-tanyao call logic. The win and deal-in percentages are separate from the action preference shown by the bar.
+
+```sh
+uv run --locked python -m scripts.train_own_win data/rollouts/own-win
+uv run --locked python -m scripts.fit_wait_policy data/rollouts/wait-value
+```
+
+Use fresh output directories. The second run uses the bundled forecast checkpoint. The final commitment correction and its independent validation are recorded in the campaign.

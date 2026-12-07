@@ -5,6 +5,7 @@ import math
 from riichienv import ActionType as T, calculate_shanten
 from .call_policy import CallPolicy, POLICIES, hand_v1
 from .ron_risk import trained_predictor
+from .own_win import locked_wait_note, offense_options
 from .hand_value import declaration_pending, value_options
 from .efficiency import FEATURES, discard_options, softmax
 
@@ -17,7 +18,8 @@ CONTEXT_FEATURES = (*FULL_FEATURES, 'outside_incumbent_candidates', 'loss_beyond
 VALUE_FEATURES = (*CONTEXT_FEATURES, 'discard_flexibility_cost', 'conditional_win_value')
 COMMITMENT_FEATURES = (*VALUE_FEATURES, 'late_furiten_declaration')
 RON_FEATURES = (*VALUE_FEATURES, 'immediate_ron_probability', 'ron_probability_far_from_tenpai')
-FEATURE_SETS = (FULL_FEATURES, CONTEXT_FEATURES, VALUE_FEATURES, COMMITMENT_FEATURES, RON_FEATURES)
+OFFENSE_FEATURES = (*RON_FEATURES, 'expected_wait_payment', 'riichi_commitment', 'yaku_shape')
+FEATURE_SETS = (FULL_FEATURES, CONTEXT_FEATURES, VALUE_FEATURES, COMMITMENT_FEATURES, RON_FEATURES, OFFENSE_FEATURES)
 
 SHANTEN_LOSS = FULL_FEATURES.index('shanten_loss')
 FURITEN = FULL_FEATURES.index('furiten_tenpai')
@@ -37,7 +39,8 @@ class FullDiscard(CallPolicy):
         self.gradient = [0.] * len(weights)
         self.monitor = monitor
         self.ron_model = ron_model
-        if len(weights) == len(RON_FEATURES) and ron_model is None:
+        self.late_furiten_risk = 0.
+        if len(weights) >= len(RON_FEATURES) and ron_model is None:
             raise ValueError('ron-risk policy requires a fitted predictor')
 
     @classmethod
@@ -46,8 +49,12 @@ class FullDiscard(CallPolicy):
         if (data['version'] != 1 or tuple(data['features']) not in FEATURE_SETS
                 or len(data['features']) != len(data['weights'])):
             raise ValueError('incompatible full-discard checkpoint')
-        predictor = trained_predictor(data['ron_model']) if tuple(data['features']) == RON_FEATURES else None
-        return cls(data['weights'], data['temperature'], hand_v1(), ron_model=predictor)
+        predictor = trained_predictor(data['ron_model']) if tuple(data['features']) in (RON_FEATURES, OFFENSE_FEATURES) else None
+        policy = cls(data['weights'], data['temperature'], hand_v1(), ron_model=predictor)
+        policy.late_furiten_risk = data.get('late_furiten_risk',0.)
+        if not 0 <= policy.late_furiten_risk <= 1:
+            raise ValueError('invalid late furiten commitment risk')
+        return policy
 
     def with_context(self, d, candidates, options):
         # The incumbent's yaku/defense filter supplies a finite feature. Keep
@@ -79,14 +86,17 @@ class FullDiscard(CallPolicy):
 
     def add_value(self, d, options, *, riichi, declaring, annotate=False, ron=None):
         shape, value = self.weights[len(CONTEXT_FEATURES):len(VALUE_FEATURES)]
+        profiles = {} if len(self.weights) == len(OFFENSE_FEATURES) else None
         options = value_options(d, options, SHANTEN_LOSS, riichi=riichi,
                                 use_shape=bool(shape) or self.rng is not None,
-                                use_value=bool(value) or self.rng is not None, annotate=annotate)
+                                use_value=bool(value) or self.rng is not None or profiles is not None, annotate=annotate, profiles=profiles)
         if len(self.weights) == len(COMMITMENT_FEATURES):
             cost = (.5 + .5 * min(1., len(d.discards[d.seat]) / 18)) if declaring else 0.
             options = [(i, (*features, cost * features[FURITEN]), tie) for i, features, tie in options]
         if ron is not None:
             options = [(i, (*features, *ron[i]), tie) for i, features, tie in options]
+        if profiles is not None:
+            options = offense_options(d,options,profiles,riichi,declaring,bool(self.weights[-1]),annotate)
         return options
 
     def act(self, d):
@@ -116,11 +126,20 @@ class FullDiscard(CallPolicy):
             continuations = [o for o in context_options if o[1][SHANTEN_LOSS] == 0]
             if len(self.weights) >= len(VALUE_FEATURES):
                 continuations = self.add_value(d, continuations, riichi=True, declaring=True, ron=ron)
-            _, features, tie = max(continuations, key=lambda o: (score(o[1]), o[2]))
+            riichi_cut, features, tie = max(continuations, key=lambda o: (score(o[1]), o[2]))
+            extra_risk = (self.late_furiten_risk if len(d.discards[d.seat]) >= 8
+                          and all(f[FURITEN] for _, f, _ in continuations) else 0.)
+            if len(self.weights) == len(OFFENSE_FEATURES) and d.trace:
+                d.trace.notes[riichi] = locked_wait_note(d,riichi_cut)
+                if extra_risk:
+                    d.trace.notes[riichi] += ' · higher future deal-in risk after locking this furiten wait'
             declaration = list(features)
             declaration[DECLARE_RIICHI] = 1.
             options.append((riichi, tuple(declaration), tie))
-            scores.append(score(features) + self.weights[DECLARE_RIICHI])
+            reach_score = score(features) + self.weights[DECLARE_RIICHI]
+            if extra_risk:
+                reach_score += self.weights[len(VALUE_FEATURES)] * extra_risk
+            scores.append(reach_score)
         if d.trace:
             d.trace.metric = 'Policy score'
             d.trace.detail = 'All legal discards compete. Training samples these shares. Live opponents play the highest score.'

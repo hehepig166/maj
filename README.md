@@ -8,7 +8,7 @@ A Python environment for offline four-player riichi mahjong under Mahjong Soul r
 uv run --locked python -m scripts.play --open
 ```
 
-Play a ranked-rules hanchan against three local AIs. Refresh or restart the server to resume your saved match. Select **ron-risk** and open **AI policy scores** to see the estimated chance of dealing in with each legal discard.
+Play a ranked-rules hanchan against three local AIs. Refresh or restart the server to resume your saved match. Select **ron-risk** and open **AI policy scores** to see the estimated chance of dealing in with each legal discard. Choose **wait-value** to also inspect ron and tsumo chances on your tenpai waits.
 
 ## Watch a match
 
