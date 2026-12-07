@@ -6,7 +6,6 @@ const handNumbers = ['一', '二', '三', '四'];
 const seatWind = (seat,dealer) => winds[(seat-dealer+4)%4];
 const honors = ['E', 'S', 'W', 'N', 'P', 'F', 'C'];
 const honorNames = [...winds, 'White dragon', 'Green dragon', 'Red dragon'];
-const suits = {m: 'characters', p: 'circles', s: 'bamboo'};
 const numbers = new Intl.NumberFormat('en-US');
 let state, busy = false;
 let pendingFrames = [], frameStarted = 0, frameTimer;
@@ -22,7 +21,7 @@ function add(parent, tag, text, cls) {
 function pretty(t) {
   if (t === 'back') return 'Concealed tile';
   const i = honors.indexOf(t);
-  return i >= 0 ? honorNames[i] : (t.endsWith('r') ? 'Red ' : '') + t[0] + ' ' + suits[t[1]];
+  return i >= 0 ? honorNames[i] : t;
 }
 function tile(parent, t) {
   const node = add(parent, 'span', '', 'tile');

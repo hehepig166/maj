@@ -58,7 +58,9 @@ async function checkCalls(table, page, width) {
   await settle();
   const buttons = [...page.querySelectorAll('#table #actions button')];
   if (buttons.length!==calls.length-1 || buttons.at(-1).textContent!=='Pass') throw Error('Missing or duplicate calls');
-  if (page.querySelector('.latest-discard')?.title!=='7 circles') throw Error('Missing called tile');
+  if (page.querySelector('.latest-discard')?.title!=='7p' ||
+      !page.querySelector('#focus').textContent.endsWith(' · 7p') ||
+      page.querySelector('#history .row span:last-child').textContent!=='7p') throw Error('Offered tile notation changed');
   const board = page.querySelector('#table').getBoundingClientRect();
   const rack = page.querySelector('.own-tile-3d').getBoundingClientRect();
   const river = page.querySelector('.center-info-3d').getBoundingClientRect();
@@ -119,6 +121,11 @@ async function run() {
   const script = page.createElement('script');
   script.textContent = js; page.body.append(script);
   await new Promise(resolve=>setTimeout(resolve,0));
+  const suitedTiles = ['3p','1m','7s','5pr','5mr','5sr'];
+  const hand = testState.hand.map((t,i)=>({...t,tile:suitedTiles[i] ?? t.tile}));
+  table.paint({...testState,hand,actions:hand.map((_,i)=>({hand:i}))},[],false);
+  const discards = [...page.querySelectorAll('.own-tile-3d')].map(n=>n.getAttribute('aria-label'));
+  if (hand.some((t,i)=>discards[i]!=='Discard '+t.tile)) throw Error('Discard notation differs from replay');
   const windCases = [
     [0,1,0,0,'東一局','東'], [0,2,1,0,'東二局','北'], [0,2,1,1,'東二局','北'],
     [1,3,2,0,'南三局','西'], [1,4,3,0,'南四局','南'], [2,1,0,0,'西一局','東']
@@ -175,7 +182,7 @@ async function run() {
   byId('pace').dispatchEvent(new Event('input'));
   if (byId('win-review').hidden || byId('next-hand').textContent!=='Next hand' ||
       byId('winning-hands').querySelectorAll('.tile').length!==14 ||
-      !byId('winning-hands').querySelector('.winning-tile[aria-label="Winning tile · Red 5 circles"]') ||
+      !byId('winning-hands').querySelector('.winning-tile[aria-label="Winning tile · 5pr"]') ||
       byId('winning-hands').querySelectorAll('.win-meld .tile').length!==3 ||
       !byId('winning-hands').textContent.includes('Tsumo') ||
       page.querySelector('.own-tile-3d[role=button]') || !byId('decision').hidden || continuations.length) throw Error('Win review did not pause with the full hand');
