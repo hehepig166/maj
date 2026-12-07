@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match replay · maj</title>
+<style>
+:root {color-scheme:light;--ink:#192c29;--muted:#586960;--line:#cbd1c5;--paper:#f6f6ee;--green:#1c503f}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1440px;margin:auto;padding:24px clamp(14px,3vw,48px) 30px}
+header{display:flex;align-items:flex-end;justify-content:space-between;border-top:4px solid var(--green);padding:20px 0 18px;gap:16px}
+h1,h2,p{margin:0}h1{font:normal clamp(32px,3.8vw,52px)/1.08 Georgia,serif;letter-spacing:-.045em}
+h2{font:normal 23px/1.2 Georgia,serif}.meta,.caption{color:var(--muted);font-size:13px}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,310px);gap:18px;align-items:start}
+#board{background:#0b2822;border-radius:8px;overflow:hidden;min-width:0}
+.panel{border:1px solid var(--line);background:#fffef7;border-radius:8px;padding:18px}
+.panel>section+section,.panel>details{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+.field{display:block;color:var(--muted);font-size:12px;font-weight:650;margin-bottom:6px}
+#hand,.nav button{font:inherit;color:var(--ink);background:#fffef7;border:1px solid #a9b5a8;border-radius:5px;min-height:38px;cursor:pointer}
+#hand{width:100%;padding:5px 8px}.nav{display:flex;gap:6px;margin:12px 0}.nav button{flex:1;font-size:13px}
+.nav button:hover:enabled{background:#e4ecdf}.nav button:disabled{opacity:.45;cursor:default}
+.choice{margin:12px 0 0}.choice strong{display:block;font-size:16px;color:var(--green)}
+.choice summary,details>summary{cursor:pointer}.choice details{margin-top:3px;font-size:13px;color:var(--muted)}
+.options{padding-left:20px}.score{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-top:7px}
+.score span:last-child,.meta{font-variant-numeric:tabular-nums}
+@media(max-width:850px){.workspace{grid-template-columns:1fr}.panel{padding:14px}.meta{max-width:50%;text-align:right}main{padding-top:10px}}
+</style>
+</head>
+<body><main>
+<header><h1>Match replay</h1><div class="meta" id="meta"></div></header>
+<div class="workspace"><div id="board" aria-label="Riichi replay table"></div>
+<aside class="panel">
+<section><label class="field" for="hand">Hand</label><select id="hand"></select></section>
+<section><h2>Policy decisions</h2>
+<div class="nav"><button id="prev">← Previous</button><button id="next">Next →</button></div>
+<p class="caption" id="position"></p><div id="choices" aria-live="polite"></div></section>
+<details><summary>Final standings</summary><div id="scores"></div></details>
+</aside></div></main>
+<script type="application/json" id="match"><!-- MATCH_DATA --></script>
+<script>/* VIEWER_BUNDLE */</script>
+<script>
+'use strict';
+const match = JSON.parse(document.getElementById('match').textContent);
+const byId = id => document.getElementById(id);
+const winds = {E:'East',S:'South',W:'West',N:'North'};
+const positions = Object.keys(match.choices).map(Number).sort((a,b) => a-b);
+const rounds = match.log.filter(e => e.type === 'start_kyoku');
+const events = match.log.filter(e => e.type !== 'start_game' && e.type !== 'end_game');
+const add = (parent, tag, value, cls) => {
+  const el = document.createElement(tag);
+  el.textContent = value;
+  if (cls) el.className = cls;
+  parent.append(el);
+  return el;
+};
+byId('meta').textContent = 'Four-player South · Seed ' + match.result.seed;
+rounds.forEach((e,i) => byId('hand').add(new Option(winds[e.bakaze]+' '+e.kyoku+' · '+e.honba+' honba',i)));
+const viewer = RiichiViewer.mount(byId('board'), {
+  log: match.log, renderer: '3d', language: 'en', initialPosition:{step:positions[0]}
+});
+function paint() {
+  const {step,kyokuIndex,totalSteps} = viewer.getPosition();
+  byId('hand').value = kyokuIndex;
+  byId('prev').disabled = step <= positions[0];
+  byId('next').disabled = step >= positions[positions.length-1];
+  byId('position').textContent = 'Event '+step+' of '+totalSteps;
+  const container = byId('choices');
+  container.replaceChildren();
+  for (const d of match.choices[step] || []) {
+    const card = add(container,'div','','choice');
+    add(card,'span','Seat '+(d.seat+1)+' · '+match.agents[d.seat],'caption');
+    add(card,'strong',d.options[d.chosen]);
+    const alternatives = [...new Set(d.options)].filter(v => v !== d.options[d.chosen]);
+    if (alternatives.length) {
+      const details = add(card,'details','');
+      add(details,'summary','Other legal moves ('+alternatives.length+')');
+      const list = add(details,'ul','','options');
+      for (const a of alternatives) add(list,'li',a);
+    }
+  }
+  if (!container.childElementCount) {
+    const event = events[step-1];
+    const label = {hora:'Win',ryukyoku:'Draw',end_kyoku:'End of hand',start_kyoku:'Start of hand',
+                   reach_accepted:'Riichi accepted',dora:'Dora indicator revealed'}[event?.type];
+    add(container,'p',label || 'No decision at this event.','caption');
+  }
+}
+byId('hand').onchange = e => viewer.goToKyoku(Number(e.target.value));
+byId('prev').onclick = () => viewer.goToStep(positions.filter(s=>s<viewer.getPosition().step).pop());
+byId('next').onclick = () => viewer.goToStep(positions.find(s=>s>viewer.getPosition().step));
+viewer.on('positionChange',paint);
+match.result.ranks.map((rank,seat)=>({rank,seat})).sort((a,b)=>a.rank-b.rank).forEach(({rank,seat})=>{
+  const row = add(byId('scores'),'div','','score');
+  add(row,'span',rank+'. Seat '+(seat+1)+' · '+match.agents[seat]);
+  add(row,'span',match.result.scores[seat].toLocaleString('en-US'));
+});
+paint();
+</script></body></html>

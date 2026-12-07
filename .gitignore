@@ -6,3 +6,4 @@ data/cache/
 data/rollouts/
 models/
 logs/
+data/replays/

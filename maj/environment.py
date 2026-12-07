@@ -1,5 +1,5 @@
 """One seeded four-player match. Seat 0 is initial East."""
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -44,9 +44,14 @@ def engine(seed=0):
 
 
 def play(seed: int, agents: Sequence[Agent]) -> dict:
+    return run_match(engine(seed), seed, agents)
+
+
+def run_match(game: RiichiEnv, seed: int, agents: Sequence[Agent],
+              on_choice: Callable[[Decision, int], None] | None = None) -> dict:
+    """Run the same match loop with optional capture of validated policy choices."""
     if len(agents) != 4:
         raise ValueError("A match requires four seats")
-    game = engine(seed)
     pending = game.reset(seed=seed)
     decisions = 0
     while not game.done():
@@ -56,6 +61,8 @@ def play(seed: int, agents: Sequence[Agent]) -> dict:
             index = agents[seat].act(decision)
             if type(index) is not int or not 0 <= index < len(decision.legal):
                 raise ValueError(f"Illegal action index {index!r} from seat {seat}")
+            if on_choice is not None:
+                on_choice(decision, index)
             moves[seat] = decision.legal[index]
         decisions += len(moves)
         pending = game.step(moves)
