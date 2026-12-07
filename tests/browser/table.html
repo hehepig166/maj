@@ -223,9 +223,9 @@ async function run() {
   await new Promise(resolve=>setTimeout(resolve,0));
   if (continuations.length!==1 || continuations[0].revision!==20 || byId('next-hand')) throw Error('Next hand did not continue once');
   const ron = [1,2,3].map(actor=>({...winner,actor,target:0,concealed:Array(13).fill('E'),melds:[]}));
-  const throws = ['5p','1p','2p','3p','4p','7p','8p','5pr'].map(tile=>({kind:'dahai',actor:0,tile}));
+  const throws = ['5p','1p','2p','3p','4p','7p','8p','5pr'].map(tile=>({kind:'dahai',actor:0,tile,tsumogiri:true}));
   const markedDiscards = () => [...page.querySelectorAll('.river-row-3d > div')].filter(tile=>
-    table.getComputedStyle(tile).outlineStyle === 'solid');
+    table.getComputedStyle(tile.querySelector('.tile-3d-top'),'::after').content === '""');
   for (const [w,h] of [[320,568],[667,375],[1280,650]]) {
     frame.style.width=w+'px'; frame.style.height=h+'px'; await settle();
     table.show({...review,hand_id:'multiple',board_events:throws,done:true,ranks:[4,1,2,3],winners:ron});
@@ -243,6 +243,16 @@ async function run() {
   if (page.querySelectorAll('.own-tile-3d').length!==13 || page.querySelector('.winning-tile') ||
       markedDiscards().length!==1 || !page.querySelectorAll('.river-3d')[3].contains(markedDiscards()[0]))
     throw Error('Ron from the left should highlight its river and reveal only the original hand');
+  // South 3 regression: the across player's drawn 2m is shaded on its raised face.
+  const acrossEvents = [{kind:'dahai',actor:2,tile:'4s'}, {kind:'dahai',actor:2,tile:'2m',tsumogiri:true}];
+  table.show({...review,hand_id:'across-2m',board_events:acrossEvents,winners:[{...ownRon,actor:3,target:2,tile:'2m'}]});
+  const [marked] = markedDiscards();
+  const face = marked?.querySelector('.tile-3d-top');
+  const shade = face && [...face.children].find(n => n.style.backgroundColor);
+  if (markedDiscards().length!==1 || marked.title!=='2m' || !page.querySelectorAll('.river-3d')[2].contains(marked) ||
+      !shade || table.getComputedStyle(face,'::after').boxShadow==='none' ||
+      Number(table.getComputedStyle(face,'::after').zIndex)<=Number(table.getComputedStyle(shade).zIndex))
+    throw Error('Winning 2m must be marked above the shading on its raised face');
   const kanEvents = [{kind:'dahai',actor:1,tile:'7p'}, {kind:'pon',actor:3,target:1,tile:'7p',consumed:['7p','7p']},
     {kind:'dahai',actor:3,tile:'9s'}, {kind:'kakan',actor:3,tile:'7p'}];
   table.show({...review,hand_id:'robbed-kan',board_events:kanEvents,winners:[ownRon]});

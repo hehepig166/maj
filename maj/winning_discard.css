@@ -1,11 +1,17 @@
 /* The viewer keeps rivers in absolute seat order when the camera rotates.
-   Each river contains three rows, including empty trailing rows. */
+   The top face sits above the tile base and carries its own discard shading. */
 :is(
   #board[data-ron-from="0"] .river-3d:nth-child(1 of .river-3d),
   #board[data-ron-from="1"] .river-3d:nth-child(2 of .river-3d),
   #board[data-ron-from="2"] .river-3d:nth-child(3 of .river-3d),
   #board[data-ron-from="3"] .river-3d:nth-child(4 of .river-3d)
-) > .river-row-3d:nth-last-child(1 of :not(:empty)) > :last-child {
-  outline: 4px solid #ffce66;
-  outline-offset: -3px;
+) > .river-row-3d:nth-last-child(1 of :not(:empty)) > :last-child > .tile-3d-top::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  border-radius: inherit;
+  background: rgb(255 206 54 / 18%);
+  box-shadow: inset 0 0 0 3px #ffda50, inset 0 0 0 4px #8b590a;
+  pointer-events: none;
 }
