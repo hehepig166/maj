@@ -24,8 +24,8 @@ function pretty(t) {
   const i = honors.indexOf(t);
   return i >= 0 ? honorNames[i] : (t.endsWith('r') ? 'Red ' : '') + t[0] + ' ' + suits[t[1]];
 }
-function tile(parent, t, button = false) {
-  const node = add(parent, button ? 'button' : 'span', '', 'tile');
+function tile(parent, t) {
+  const node = add(parent, 'span', '', 'tile');
   const honor = honors.indexOf(t);
   const column = t === 'back' ? 7 : honor >= 0 ? honor : t.endsWith('r') ? 0 : Number(t[0]);
   const row = t === 'back' || honor >= 0 ? 3 : 'mps'.indexOf(t[1]);
@@ -34,7 +34,7 @@ function tile(parent, t, button = false) {
   if (t === 'back') node.classList.add('back');
   node.title = pretty(t);
   node.setAttribute('aria-label', node.title);
-  if (!button) node.setAttribute('role', 'img');
+  node.setAttribute('role', 'img');
   return node;
 }
 const verbs = {dahai:'discarded', pon:'called pon', chi:'called chi', reach:'declared riichi',
@@ -45,87 +45,77 @@ function row(parent, left, right) {
   add(line, 'span', left); add(line, 'span', right);
 }
 
-// Reconstruct visible rivers and melds in order so a called tile leaves its river.
-function layout(events) {
-  const seats = Array.from({length: 4}, () => ({river: [], melds: [], markNext: false, ready:false}));
-  for (const a of events) {
-    const seat = seats[a.actor];
-    if (a.kind === 'dahai') {
-      seat.river.push({...a, sideways:seat.markNext}); seat.markNext = false;
-    } else if (a.kind === 'reach') {
-      seat.markNext = true; seat.ready = true;
-    } else if (a.kind === 'ankan') {
-      const exposed = a.consumed.slice().sort((x,y) => Number(x.endsWith('r')) - Number(y.endsWith('r')));
-      seat.melds.push({tiles:['back', exposed.at(-1), exposed[1], 'back'], called:-1, kind:a.kind});
-    } else if (a.kind === 'kakan') {
-      const meld = seat.melds.find(m => m.kind === 'pon' && m.tiles[0][0] === a.tile[0] &&
-        m.tiles[0][1] === a.tile[1]);
-      if (meld) { meld.extra = a.tile; meld.kind = 'kakan'; }
-    } else if (a.consumed && a.target !== undefined) {
-      const river = seats[a.target].river;
-      const removed = river.pop();
-      if (removed?.sideways) seats[a.target].markNext = true;
-      const from = (a.target - a.actor + 4) % 4;
-      const called = from === 3 ? 0 : from === 2 ? 1 : a.consumed.length;
-      const tiles = a.consumed.slice();
-      tiles.splice(called, 0, a.tile);
-      seat.melds.push({tiles, called, kind:a.kind});
-    }
-  }
-  return seats;
-}
-function meld(parent, m) {
-  const group = add(parent, 'div', '', 'meld');
-  group.setAttribute('aria-label', m.kind);
-  m.tiles.forEach((t,i) => {
-    if (i !== m.called) return tile(group,t);
-    const column = add(group, 'span', '', 'called-column');
-    // In an added kan the fourth tile sits above the original called tile.
-    if (m.extra) tile(add(column, 'span', '', 'sideways'), m.extra);
-    tile(add(column, 'span', '', 'sideways'), t);
-  });
-}
+// The same Viewer3D, MJAI state machine and meld renderer power the offline replay.
+// The server supplies public calls/discards, hand lengths, and seat zero's tiles.
+let boardViewer, boardKey, appliedEvents = 0;
 function drawBoard(s, events, watching) {
-  const seats = layout(events);
-  const latest = events.at(-1);
-  for (const id of ['rivers','rails','player-seat','player-rack']) el(id).replaceChildren();
-  const legal = new Map(s.actions.flatMap((a,i) => a.hand == null ? [] : [[a.hand,i]]));
-  seats.forEach((seat,i) => {
-    const river = add(el('rivers'), 'div', '', 'river r'+i);
-    river.setAttribute('aria-label', names[i] + ' discards');
-    river.style.setProperty('--rows',Math.max(1,Math.ceil(seat.river.length/6)));
-    for (const a of seat.river) {
-      const n = tile(river, a.tile);
-      if (a.sideways) n.classList.add('riichi');
-      if (latest?.id === a.id) n.classList.add('last');
-    }
-    const rail = i === 0 ? el('player-rack') : add(el('rails'), 'div', '', 'rail rail-'+i);
-    const label = i === 0 ? el('player-seat') : add(rail, 'div', '', 'seat-meta');
-    add(label,'span',seatWind(i,s.dealer)+' · '+names[i]);
-    add(label,'span',numbers.format(s.scores[i]),'points');
-    if (seat.ready) add(label,'span','Riichi','ready');
-    const hand = add(rail, 'div', '', 'concealed');
-    if (i === 0) {
-      hand.id = 'hand';
-      s.hand.forEach(({tile:t,drawn},j) => {
-        const n = tile(hand,t,true);
-        n.disabled = watching || s.done || !legal.has(j);
-        if (drawn) n.classList.add('drawn');
-        if (!n.disabled) {
-          n.setAttribute('aria-label','Discard '+pretty(t));
-          n.onclick = () => post('/move', {action:legal.get(j)});
-        }
-      });
-    } else {
-      hand.setAttribute('aria-label', names[i] + ' concealed hand');
-      hand.setAttribute('aria-hidden','true');
-      for (let k=0; k<13-3*seat.melds.length; k++) tile(hand,'back');
-    }
-    const zone = add(rail, 'div', '', 'meld-zone');
-    zone.setAttribute('aria-label', names[i]+' exposed melds');
-    seat.melds.forEach(m => meld(zone, m));
-  });
+  const key = s.id+'/'+s.hand_id;
+  if (key !== boardKey || events.length < appliedEvents) {
+    boardViewer?.destroy();
+    boardKey = key;
+    appliedEvents = 0;
+    boardViewer = RiichiEnv3DViewer.fromElement(el('board'), [{type:'start_game',names}], 0, 0, true);
+    boardViewer.setLanguage('ja');
+    boardViewer.gameState.appendEvent({
+      type:'start_kyoku', bakaze:'ESWN'[s.wind], kyoku:s.number, oya:s.dealer,
+      honba:s.honba, kyotaku:s.sticks, scores:s.scores, dora_marker:s.indicators[0]
+    });
+    boardResize.disconnect();
+    boardResize.observe(el('board').querySelector('.viewer-stage'));
+    boardResize.observe(el('actions'));
+  }
+  for (const e of events.slice(appliedEvents)) {
+    // An added kan may carry only pai. The viewer also expects a consumed field.
+    const consumed = e.consumed ?? (e.kind==='kakan' ? [e.tile] : undefined);
+    boardViewer.gameState.appendEvent({type:e.kind, actor:e.actor, target:e.target,
+      pai:e.tile, consumed, tsumogiri:e.tsumogiri});
+  }
+  appliedEvents = events.length;
+  const board = boardViewer.gameState.getState();
+  const players = board.players.map((p,i)=>({...p,
+    hand:i===0 ? s.hand.map(t=>t.tile) : Array(s.hand_sizes[i]).fill('?'),
+    score:s.scores[i], riichi:s.riichi[i]
+  }));
+  const afterKan = ['ankan','daiminkan','kakan'].includes(board.lastEvent?.type) &&
+    board.lastEvent.actor === s.draw_actor;
+  const lastEvent = s.draw_actor == null || afterKan ? board.lastEvent : {type:'tsumo',actor:s.draw_actor};
+  boardViewer.renderer.render({...board,players, lastEvent,
+    currentActor:s.draw_actor ?? board.currentActor,
+    doraMarkers:s.indicators, wallRemaining:s.tiles_left, kyotaku:s.sticks
+  }, undefined, {showOpponentHands:false,showWaits:false});
+  const round = el('board').querySelector('.center-display strong');
+  round.textContent = roundName(s);
+  const ownWind = el('board').querySelector('.center-wind-0');
+  ownWind.title = '自風 '+seatWind(0,s.dealer);
+  ownWind.setAttribute('aria-label',ownWind.title);
+  const last = events.at(-1);
+  if (last?.kind === 'dahai') {
+    const river = el('board').querySelectorAll('.river-3d')[last.actor];
+    const offered = Array.from(river.querySelectorAll('.river-row-3d > div')).at(-1);
+    offered?.classList.add('latest-discard');
+    if (offered) offered.title = pretty(last.tile);
+  }
+  el('docked-hand').replaceChildren();
+  el('docked-hand').hidden = true;
+  const legal = new Map(s.actions.flatMap((a,i)=>a.hand == null ? [] : [[a.hand,i]]));
+  for (const [i,node] of el('board').querySelectorAll('.own-tile-3d').entries()) {
+    if (s.hand[i].drawn) node.style.marginLeft = '28px';
+    const action = legal.get(i);
+    const enabled = !watching && !s.done && action !== undefined;
+    node.setAttribute('role',enabled ? 'button' : 'img');
+    node.setAttribute('aria-label',(enabled ? 'Discard ' : '')+pretty(s.hand[i].tile));
+    if (!enabled) continue;
+    node.tabIndex = 0;
+    node.onclick = ()=>post('/move',{action});
+    node.onkeydown = event=>{
+      if (event.key==='Enter' || event.key===' ') {
+        event.preventDefault();
+        if (!event.repeat) node.click();
+      }
+    };
+  }
 }
+function roundName(s) { return winds[s.wind]+handNumbers[s.number-1]+'局'; }
 function button(parent, text, callback, primary = false) {
   const b = add(parent,'button',text,'control'+(primary?' primary':''));
   b.onclick = callback;
@@ -136,7 +126,7 @@ function showWinningHands(s) {
   const wasHidden = review.hidden;
   review.hidden = !s.winners?.length;
   if (review.hidden) return;
-  el('win-round').textContent = el('round').textContent+' · '+s.honba+'本場';
+  el('win-round').textContent = roundName(s)+' · '+s.honba+'本場';
   el('win-title').textContent = s.winners.length===1 ? 'Winning hand' : 'Winning hands';
   const hands = el('winning-hands');
   hands.replaceChildren();
@@ -165,7 +155,7 @@ function showWinningHands(s) {
 }
 function highlightTiles(hand,tiles) {
   const remaining = [...tiles];
-  Array.from(el('hand').children).forEach((button,i) => {
+  Array.from(el('table').querySelectorAll('.own-tile-3d')).forEach((button,i) => {
     const match = remaining.indexOf(hand[i].tile);
     button.classList.toggle('call-tile',match >= 0);
     if (match >= 0) remaining.splice(match,1);
@@ -174,7 +164,7 @@ function highlightTiles(hand,tiles) {
 function decision(s,events,watching) {
   const last = events.at(-1);
   el('call-tray').hidden = true;
-  for (const id of ['actions','call-source','focus','playback-controls']) el(id).replaceChildren();
+  for (const id of ['actions','focus','playback-controls']) el(id).replaceChildren();
   if (s.done || s.winners) return;
   const cuts = s.actions.some(a=>a.hand !== null);
   el('turn-label').textContent = watching ? 'At the table' : 'Your turn';
@@ -196,14 +186,6 @@ function decision(s,events,watching) {
   });
   if (!choices.size) return;
   el('call-tray').hidden = false;
-  if (last?.kind === 'dahai' && last.actor !== 0 && choices.has('pass')) {
-    const source = el('call-source');
-    add(source,'span',names[last.actor]);
-    tile(source,last.tile);
-    source.setAttribute('aria-label',moveText(last)+' '+pretty(last.tile));
-  } else {
-    el('call-source').removeAttribute('aria-label');
-  }
   const ordered = [...choices.values()].sort((x,y) => Number(x.action.kind==='pass')-Number(y.action.kind==='pass'));
   for (const {action:a,index} of ordered) {
     const title = ({pass:'Pass',pon:'Pon',chi:'Chi',daiminkan:'Open kan',ankan:'Closed kan',
@@ -218,35 +200,46 @@ function decision(s,events,watching) {
     }
   }
 }
-// The in-flow tray reserves room when choices wrap. Lift its buttons into the free
-// space between the rivers and the hand, keeping wide rows clear of the side racks.
-function centerCalls() {
-  const tray = el('call-tray');
-  if (tray.hidden) return;
-  const actions = el('actions').getBoundingClientRect();
-  const rack = el('player-rack').getBoundingClientRect();
-  let riverEnd = document.querySelector('.r0').getBoundingClientRect().bottom;
-  for (const obstacle of document.querySelectorAll('.felt .river,.felt .rail,.felt .seat-meta,#center')) {
-    const box = obstacle.getBoundingClientRect();
-    if (box.left < actions.right && box.right > actions.left) riverEnd = Math.max(riverEnd,box.bottom);
+// Keep ordinary calls on the felt. When wrapped choices would cover tiles,
+// use the space below the scene for the controls and the same rendered rack.
+function placeCalls() {
+  const tray = el('call-tray'), table = el('table'), dock = el('docked-hand');
+  const slot = el('board').querySelector('.own-hand-area-3d');
+  if (!slot) return;
+  if (dock.firstElementChild) slot.append(dock.firstElementChild);
+  dock.hidden = true;
+  if (tray.hidden) {
+    table.style.removeProperty('--reserve');
+    return;
   }
-  const top = Math.max(riverEnd + 4,(riverEnd + rack.top - actions.height)/2);
-  tray.style.setProperty('--call-offset',Math.min(0,top - tray.getBoundingClientRect().top)+'px');
+  const buttons = el('actions').getBoundingClientRect();
+  // Leave space for a wrapped tray and rack even in a short landscape viewport.
+  table.style.setProperty('--reserve', (buttons.height + Math.min(table.clientWidth*.1,65) + 14)+'px');
+  let rackTop = slot.getBoundingClientRect().top;
+  const occupied = el('board').querySelectorAll('.river-row-3d,.player-panel-3d,.opp-meld-group,.center-info-3d');
+  let riverBottom = 0;
+  for (const node of occupied) {
+    const r = node.getBoundingClientRect();
+    if (r.left < buttons.right && r.right > buttons.left) riverBottom = Math.max(riverBottom,r.bottom);
+  }
+  if (rackTop - riverBottom < buttons.height + 6) {
+    dock.append(slot.firstElementChild);
+    dock.hidden = false;
+    const boardBottom = el('board').getBoundingClientRect().bottom;
+    dock.style.paddingTop = Math.max(4,riverBottom + buttons.height + 6 - boardBottom)+'px';
+    rackTop = dock.firstElementChild.getBoundingClientRect().top;
+  }
+  tray.style.top = ((rackTop+riverBottom-buttons.height)/2 - table.getBoundingClientRect().top)+'px';
 }
-new ResizeObserver(centerCalls).observe(el('table'));
+const boardResize = new ResizeObserver(placeCalls);
 function paint(s,events,watching) {
   playing = watching;
   document.getElementById('policy').textContent = s.policy;
-  el('round').textContent = winds[s.wind]+handNumbers[s.number-1]+'局';
-  el('seat-wind').textContent = seatWind(0,s.dealer);
-  el('remaining').textContent = s.done ? '終局' : '残'+s.tiles_left+'枚';
-  el('counters').textContent = s.honba+'本場 · 供託'+s.sticks;
-  el('dora').replaceChildren(); s.indicators.forEach(t=>tile(el('dora'),t));
   drawBoard(s,events,watching);
   el('decision').hidden = s.done || !!s.winners; el('final').hidden = !s.done || !!s.winners;
   showWinningHands(s);
   decision(s,events,watching);
-  centerCalls();
+  placeCalls();
   el('history').replaceChildren();
   for (const a of events.slice(-5).reverse()) row(el('history'),moveText(a),a.tile?pretty(a.tile):'');
   if (!events.length) add(el('history'),'small','No discards yet.');

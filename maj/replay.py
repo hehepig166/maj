@@ -49,10 +49,13 @@ def write_html(replay: dict, path: Path) -> None:
     path.write_text(replay_html(replay), encoding='utf-8')
 
 
+def viewer_bundle() -> bytes:
+    return files('riichienv.visualizer').joinpath('assets/viewer.js.gz').read_bytes()
+
+
 def replay_html(replay: dict) -> str:
     """Bundle the locked RiichiEnv renderer and its notices into one local document."""
-    assets = files('riichienv.visualizer').joinpath('assets')
-    bundle = gzip.decompress(assets.joinpath('viewer.js.gz').read_bytes()).decode()
+    bundle = gzip.decompress(viewer_bundle()).decode()
     # A literal end tag in an embedded script would terminate the element.
     bundle = re.sub(r'</script', r'<\\/script', bundle, flags=re.IGNORECASE)
     browser_data = {**replay, 'result': {**replay['result'], 'seed': str(replay['result']['seed'])}}

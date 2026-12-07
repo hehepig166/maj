@@ -10,7 +10,7 @@ from threading import Lock
 import webbrowser
 
 from maj.call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
-from maj.replay import replay_html
+from maj.replay import replay_html, viewer_bundle
 from maj.table import Table
 
 
@@ -56,17 +56,21 @@ def main():
         return 200, {**table.state(), 'ai_frames': ai_frames}
 
     class Handler(BaseHTTPRequestHandler):
-        def reply(self, code, body, content='application/json'):
+        def reply(self, code, body, content='application/json', encoding=None):
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(code)
             self.send_header('Content-Type', content)
+            if encoding:
+                self.send_header('Content-Encoding', encoding)
             self.send_header('Content-Length', str(len(data)))
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
             self.wfile.write(data)
 
         def do_GET(self):
-            if self.path in assets:
+            if self.path == '/viewer.js':
+                self.reply(200, viewer_bundle(), 'text/javascript', 'gzip')
+            elif self.path in assets:
                 filename, mime = assets[self.path]
                 self.reply(200, package.joinpath(filename).read_bytes(), mime)
             elif self.path == '/replay':

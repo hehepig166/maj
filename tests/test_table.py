@@ -19,6 +19,8 @@ class TableTests(unittest.TestCase):
             table.finished_replay()
         self.assertEqual(state['tiles_left'], 69)
         self.assertEqual(len(state['hand']), 14)
+        self.assertEqual(state['hand_sizes'], [14, 13, 13, 13])
+        self.assertEqual(state['draw_actor'], 0)
         self.assertNotIn('seed', state)
         self.assertNotIn('log', state)
         self.assertNotIn('hands', state)
@@ -40,7 +42,9 @@ class TableTests(unittest.TestCase):
         table.choose(0, ai_frames=frames)
         boards = [f['board_events'] for f in frames]
         self.assertEqual([[e['actor'] for e in b] for b in boards], [[0], [0, 1], [0, 1, 2]])
-        for frame in frames:
+        for actor, frame in enumerate(frames, 1):
+            self.assertEqual(frame['draw_actor'], actor)
+            self.assertEqual(frame['hand_sizes'][actor], 14)
             self.assertEqual(len(frame['hand']), 13)
             self.assertEqual(frame['actions'], [])
             self.assertNotIn('hands', frame)

@@ -3,26 +3,15 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Live table · maj</title><link rel="stylesheet" href="/table.css">
-<script src="/table.js" defer></script>
+<script src="/viewer.js" defer></script><script src="/table.js" defer></script>
 </head>
 <body><main>
 <p id="error" role="alert"></p>
 <div class="workspace">
-<section id="table" aria-label="Four-seat mahjong table"><div class="felt">
-<div id="dora-box"><span>Dora indicators</span><div id="dora"></div></div>
-<div id="center" lang="ja">
-  <div class="winds"><strong id="round"></strong><span class="own-wind">自風 <b id="seat-wind"></b></span></div>
-  <span id="remaining"></span><small id="counters"></small>
-</div>
-<div id="rivers"></div><div id="rails"></div>
-</div>
-<div class="player-area">
+<section id="table" aria-label="Four-seat mahjong table">
+  <div id="board"></div>
   <div id="call-tray" role="group" aria-label="Legal moves" hidden><div id="actions"></div></div>
-  <div class="player-tools">
-    <div id="player-seat" class="seat-meta"></div><span id="call-source"></span>
-  </div>
-  <div id="player-rack" class="rail rail-0"></div>
-</div>
+  <div id="docked-hand" hidden></div>
 <section id="win-review" aria-labelledby="win-title" hidden>
   <div class="win-card">
     <div id="win-round" lang="ja"></div><h2 id="win-title" tabindex="-1">Winning hand</h2>

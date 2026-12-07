@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from pathlib import Path
 from urllib.parse import urlsplit
+from maj.replay import viewer_bundle
 
 
 class PlayServerTests(unittest.TestCase):
@@ -38,6 +39,7 @@ class PlayServerTests(unittest.TestCase):
                     # Browsers may preconnect and then leave the socket idle.
                     with socket.create_connection((url.hostname, url.port), timeout=5):
                         self.assertEqual(request('/')[0], 200)
+                        self.assertEqual(request('/viewer.js'), (200, viewer_bundle()))
                         status, body = request('/state')
                         self.assertEqual(status, 200)
                         state = json.loads(body)

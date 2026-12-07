@@ -163,6 +163,7 @@ class Table:
         board_events = []
         tiles_left = 70
         hand_id = 0
+        draw_actor = None
         for event_id, e in enumerate(game.mjai_log):
             kind = e['type']
             if kind == 'start_kyoku':
@@ -171,8 +172,10 @@ class Table:
                 board_events = []
                 hand_id = event_id
                 tiles_left = 70
+                draw_actor = None
             elif kind == 'tsumo':
                 tiles_left -= 1
+                draw_actor = e['actor']
             elif kind in ('hora', 'ryukyoku'):
                 outcomes.append(
                     dict(
@@ -186,6 +189,10 @@ class Table:
                 )
             elif kind in ('dahai', 'reach', 'pon', 'chi', 'ankan', 'kakan', 'daiminkan'):
                 public = dict(id=event_id, actor=e['actor'], kind=kind, tile=e.get('pai'))
+                if kind != 'reach':
+                    draw_actor = None
+                if kind == 'dahai':
+                    public['tsumogiri'] = e.get('tsumogiri', False)
                 if 'consumed' in e:
                     public['consumed'] = e['consumed']
                 if 'target' in e:
@@ -197,6 +204,8 @@ class Table:
             hand_id=hand_id,
             board_events=board_events,
             tiles_left=tiles_left,
+            draw_actor=draw_actor,
+            hand_sizes=[len(hand) for hand in game.hands],
         )
         if done or watching:
             state.update(
