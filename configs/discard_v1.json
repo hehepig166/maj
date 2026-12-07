@@ -1,0 +1,4 @@
+{
+  "train_start": 10000, "episodes": 768, "batch_size": 32, "learning_rate": 0.035,
+  "development_start": 20000, "confirmation_start": 30000, "seed_blocks": 64
+}

@@ -22,6 +22,7 @@ class Decision:
     riichi: tuple[bool, ...]
     events: tuple[str, ...]  # Incremental seat-filtered MJAI, including public calls.
     legal: tuple[Action, ...]
+    meld_tiles: tuple[int, ...] = ()
 
 
 class Agent(Protocol):
@@ -36,6 +37,7 @@ def observe(obs):
         obs.round_wind, obs.kyoku_index, obs.oya, obs.honba, obs.riichi_sticks,
         tuple(obs.dora_indicators), tuple(map(tuple, obs.discards)),
         tuple(obs.riichi_declared), tuple(obs.new_events()), tuple(obs.legal_actions()),
+        tuple(tile for melds in obs.melds for meld in melds for tile in meld.tiles),
     )
 
 

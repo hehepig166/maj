@@ -1,0 +1,2 @@
+{"train_start":40000,"train_blocks":32,"confirmation_start":50000,"seed_blocks":64,
+ "value_weights":[0,0.18],"fold_thresholds":[null,2,1]}

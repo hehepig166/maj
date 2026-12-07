@@ -7,14 +7,15 @@ from pathlib import Path
 
 from maj.agents import DrawDiscard, Shanten
 from maj.linear import LinearAgent
+from maj.efficiency import DiscardModel, PushFold, Ukeire
 from maj.replay import record, write_html
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--seed', type=int, default=42)
-    parser.add_argument('--agents', nargs=4, choices=['shanten', 'draw-discard', 'linear'],
-                        default=['shanten'] * 4, help='Policies in initial East, South, West, North order')
+    parser.add_argument('--agents', nargs=4, choices=['shanten', 'draw-discard', 'linear', 'ukeire', 'discard-v1', 'push-fold'],
+                        default=['discard-v1'] * 4, help='Policies in initial East, South, West, North order')
     parser.add_argument('--weights', type=Path,
                         default=Path(__file__).resolve().parents[1] / 'data/scores/rank-gradient.json',
                         help='Training output JSON for linear seats')
@@ -23,7 +24,12 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.seed < 2**64:
         parser.error('--seed must be an unsigned 64-bit integer')
-    factories = {'draw-discard': DrawDiscard, 'shanten': Shanten}
+    policies = Path(__file__).resolve().parents[1] / 'data/policies'
+    factories = {
+        'draw-discard': DrawDiscard, 'shanten': Shanten, 'ukeire': Ukeire,
+        'discard-v1': lambda: DiscardModel.from_checkpoint(policies / 'discard_v1.json'),
+        'push-fold': lambda: PushFold.from_checkpoint(policies / 'push_fold.json'),
+    }
     if 'linear' in args.agents:
         try:
             weights = json.loads(args.weights.read_text(encoding='utf-8'))['weights']

@@ -5,10 +5,10 @@ A Python environment for offline four-player riichi mahjong under Mahjong Soul r
 ## Watch a match
 
 ```sh
-uv run --locked python -m scripts.replay --seed 42 --agents linear shanten draw-discard shanten --open
+uv run --locked python -m scripts.replay --seed 42 --agents discard-v1 shanten draw-discard shanten --open
 ```
 
-Step through a complete match, rotate the table, jump between hands and inspect each policy's selected move and legal alternatives. The HTML file opens offline in a modern browser. [Replay options](STARTUP.md#export-a-match-replay)
+Seat 1 uses the trained discard model in this example. Step through a complete match, rotate the table, jump between hands and inspect each policy's selected move and legal alternatives. The HTML file opens offline in a modern browser. [Replay options](STARTUP.md#export-a-match-replay)
 
 ## Play a match
 

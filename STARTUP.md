@@ -22,12 +22,12 @@ The screen evaluates the shanten agent against three draw-discard opponents with
 ## Export a match replay
 
 ```sh
-uv run --locked python -m scripts.replay --seed 42 --agents linear shanten draw-discard shanten --output data/replays/match-42.html
+uv run --locked python -m scripts.replay --seed 42 --agents discard-v1 shanten draw-discard shanten --output data/replays/discard-v1-42.html
 ```
 
 Open the resulting HTML file in your browser, or include `--open` to launch it locally. On a training host, copy the single file to your desktop. The replay includes the table renderer, complete MJAI events, the decision trace and final standings.
 
-The four agent arguments are in initial East, South, West, North order. The default lineup uses four shanten agents. A linear seat loads the weights in `data/scores/rank-gradient.json`; pass `--weights PATH` to use another training output. Each invocation runs a new seeded match. Earlier score-only JSON files lack the moves needed for playback.
+The four agent arguments are in initial East, South, West, North order. The default lineup uses four trained discard-v1 agents. Choose ukeire for a tile-efficiency opponent, push-fold for the fitted defensive challenger, or shanten for the original baseline. A linear seat loads the weights in `data/scores/rank-gradient.json`; pass `--weights PATH` to use another training output. Each invocation runs a new seeded match. Earlier score-only JSON files lack the moves needed for playback.
 
 Use the arrows on the table to step by event, Space for autoplay, and the seat buttons to rotate the viewpoint. The side panel jumps between decisions, including passes, and shows all responding seats when multiple agents act at the same event. The replay contains all four hands for analysis. Each policy receives its ordinary seat-visible input during play.
 
@@ -40,3 +40,15 @@ from maj.replay import record, write_html
 # agents is a sequence of four Agent instances in initial seat order.
 write_html(record(42, agents), Path("data/replays/custom.html"))
 ```
+
+## Train the discard policies
+
+```sh
+uv run --locked python -m scripts.train_discard data/rollouts/discard-v1
+uv run --locked python -m scripts.train_push_fold data/rollouts/push-fold
+uv run --locked python -m scripts.compare_replay_policy data/rollouts/replay-policy-comparison
+```
+
+Supply a separate empty output directory for each run. The first script fits eight discard weights from final placement rewards with REINFORCE. The second fits hand-value and folding parameters by direct search over six policies. Both use the matching configurations in `configs/`. The third compares the bundled trained model with the original five-weight policy under one fixed mixed lineup. The replay command loads the frozen checkpoints from `data/policies/`.
+
+These policies accept wins and declare legal riichi. Their learned choices concern discards in closed hands. Unseen improving-tile counts use the agent's hand, rivers, melds and dora indicators. Opponent-specific safety uses the rivers of riichi opponents.
