@@ -111,3 +111,5 @@ Select **value-context** under **Opponent model** to use the same model for the 
 To reproduce the two seeded direct searches, run `python -m scripts.fit_hand_value data/rollouts/value-fit` and `python -m scripts.fit_hand_value data/rollouts/furiten-fit --furiten`. Use a fresh output directory for each run.
 
 The optional **value-calls** model uses value-context discards and compares the legal follow-up discards for otherwise tied chi shapes. Run `python -m scripts.compare_chi data/rollouts/chi-comparison` to reproduce the paired evaluation.
+
+Choose **value-defensive** in **Opponent model** for the more cautious version of value-calls. Its fitting objective charges an extra 25% on points paid when dealing into ron. The live policy increases its discard danger weights against declared riichi. Run `python -m scripts.fit_deal_in_penalty data/rollouts/deal-in-penalty` to reproduce selection and compare deal-ins, wins and placement on held-out walls.

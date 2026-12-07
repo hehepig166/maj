@@ -149,8 +149,8 @@ def full_discard(filename):
     return FullDiscard.load(filename)
 
 
-def value_calls():
-    policy = full_discard('value_context.json')
+def value_calls(filename='value_context.json'):
+    policy = full_discard(filename)
     policy.compare_chi_shapes = True
     return policy
 
@@ -161,5 +161,6 @@ MATCH_POLICIES = {
     'retreat-expert': partial(full_discard, 'retreat_expert.json'),
     'retreat-context': partial(full_discard, 'retreat_context.json'),
     'value-context': partial(full_discard, 'value_context.json'), 'value-calls': value_calls,
+    'value-defensive': partial(value_calls, 'value_defensive.json'),
 }
 DEFAULT_OPPONENT = 'value-context'
