@@ -145,3 +145,17 @@ uv run --locked python -m scripts.fit_wait_policy data/rollouts/wait-value
 ```
 
 Use fresh output directories. The second run uses the bundled forecast checkpoint. The final commitment correction and its independent validation are recorded in the campaign.
+
+### Scale the wait-value learner
+
+The configuration in [wait_value_scaling.json](configs/wait_value_scaling.json) defines three opponent schedules, paired seeds, the 16,384-hanchan budget per trajectory and disjoint evaluation walls. The CPU trainer starts from the shipped wait-value policy. It writes one metrics record and the opponent assignments after each batch of 32, plus frozen policy snapshots and optimizer state.
+
+Run from a Git checkout and use one trainer per output directory. Rerunning the same command resumes its completed batches. A separate process can evaluate available checkpoints while training runs.
+
+```sh
+uv run --locked python -m scripts.train_wait_scaling data/rollouts/wait-scaling --revision "$(git rev-parse HEAD)" --workers 8
+uv run --locked python -m scripts.evaluate_wait_scaling data/rollouts/wait-scaling development --watch --workers 8
+uv run --locked python -m scripts.evaluate_wait_scaling data/rollouts/wait-scaling final --workers 8
+```
+
+The development evaluator writes `selection.json` when all registered development scores are present. Final evaluation verifies that selection against the complete development index. Each compressed evaluation file contains per-seat outcomes and paired control results for the same wall.
