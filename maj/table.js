@@ -86,18 +86,19 @@ function meld(parent, m) {
 function drawBoard(s, events, watching) {
   const seats = layout(events);
   const latest = events.at(-1);
-  el('rivers').replaceChildren(); el('rails').replaceChildren();
+  for (const id of ['rivers','rails','player-seat','player-rack']) el(id).replaceChildren();
   const legal = new Map(s.actions.flatMap((a,i) => a.hand == null ? [] : [[a.hand,i]]));
   seats.forEach((seat,i) => {
     const river = add(el('rivers'), 'div', '', 'river r'+i);
     river.setAttribute('aria-label', names[i] + ' discards');
+    river.style.setProperty('--rows',Math.max(1,Math.ceil(seat.river.length/6)));
     for (const a of seat.river) {
       const n = tile(river, a.tile);
       if (a.sideways) n.classList.add('riichi');
       if (latest?.id === a.id) n.classList.add('last');
     }
-    const rail = add(el('rails'), 'div', '', 'rail rail-'+i);
-    const label = add(rail, 'div', '', 'seat-meta');
+    const rail = i === 0 ? el('player-rack') : add(el('rails'), 'div', '', 'rail rail-'+i);
+    const label = i === 0 ? el('player-seat') : add(rail, 'div', '', 'seat-meta');
     add(label,'span',winds[(i-s.dealer+4)%4]+' · '+names[i]);
     add(label,'span',numbers.format(s.scores[i]),'points');
     if (seat.ready) add(label,'span','Riichi','ready');
@@ -128,9 +129,18 @@ function button(parent, text, callback, primary = false) {
   b.onclick = callback;
   return b;
 }
+function highlightTiles(hand,tiles) {
+  const remaining = [...tiles];
+  Array.from(el('hand').children).forEach((button,i) => {
+    const match = remaining.indexOf(hand[i].tile);
+    button.classList.toggle('call-tile',match >= 0);
+    if (match >= 0) remaining.splice(match,1);
+  });
+}
 function decision(s,events,watching) {
   const last = events.at(-1);
-  el('actions').replaceChildren(); el('focus').replaceChildren();
+  el('call-tray').hidden = true;
+  for (const id of ['actions','call-source','focus','playback-controls']) el(id).replaceChildren();
   if (s.done) return;
   const cuts = s.actions.some(a=>a.hand !== null);
   el('turn-label').textContent = watching ? 'At the table' : 'Your turn';
@@ -142,17 +152,37 @@ function decision(s,events,watching) {
     add(el('focus'),'span','Tap a tile to discard.');
   }
   if (watching) {
-    button(el('actions'),'Skip to my turn',finishPlayback);
+    button(el('playback-controls'),'Skip to my turn',finishPlayback);
     return;
   }
-  s.actions.forEach((a,i)=>{
-    if (a.hand !== null) return;
+  // Several legal indices may represent the same call using identical physical copies.
+  const choices = new Map();
+  s.actions.forEach((action,index) => {
+    if (action.hand === null && !choices.has(action.label)) choices.set(action.label,{action,index});
+  });
+  if (!choices.size) return;
+  el('call-tray').hidden = false;
+  if (last?.kind === 'dahai' && last.actor !== 0 && choices.has('pass')) {
+    const source = el('call-source');
+    add(source,'span',names[last.actor]);
+    tile(source,last.tile);
+    source.setAttribute('aria-label',moveText(last)+' '+pretty(last.tile));
+  } else {
+    el('call-source').removeAttribute('aria-label');
+  }
+  const ordered = [...choices.values()].sort((x,y) => Number(x.action.kind==='pass')-Number(y.action.kind==='pass'));
+  for (const {action:a,index} of ordered) {
     const title = ({pass:'Pass',pon:'Pon',chi:'Chi',daiminkan:'Open kan',ankan:'Closed kan',
       kakan:'Added kan',riichi:'Riichi',ron:'Ron',tsumo:'Tsumo',kyushukyuhai:'Abortive draw'})[a.kind] || a.label;
-    const b=button(el('actions'),title,()=>post('/move',{action:i}),a.kind==='ron'||a.kind==='tsumo');
+    const b = button(el('actions'),title,()=>post('/move',{action:index}),a.kind==='ron'||a.kind==='tsumo');
+    b.classList.toggle('pass',a.kind==='pass');
     b.setAttribute('aria-label',a.label);
-    for(const t of a.tiles) tile(b,t);
-  });
+    for (const t of a.tiles) tile(b,t);
+    if (['chi','pon','daiminkan','ankan'].includes(a.kind)) {
+      b.onmouseenter = b.onfocus = () => highlightTiles(s.hand,a.tiles);
+      b.onmouseleave = b.onblur = () => highlightTiles(s.hand,[]);
+    }
+  }
 }
 function paint(s,events,watching) {
   playing = watching;

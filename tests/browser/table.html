@@ -45,9 +45,37 @@ function checkGeometry(doc,width) {
       if (i===j) return;
       const w = Math.min(a.right,b.right)-Math.max(a.left,b.left);
       const h = Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
-      if (w>0.75 && h>0.75) throw Error('Tile overlaps '+items[j].outerHTML.slice(0,100)+' at '+width+' px');
+      if (w>0.75 && h>0.75) throw Error(item.closest('.rail').className+' '+(item.closest('.meld')?.ariaLabel || 'hand')+' overlaps '+(items[j].closest('.river,.rail')?.className || items[j].id)+' at '+width+' px ('+w.toFixed(1)+' × '+h.toFixed(1)+')');
     });
   }
+}
+
+function checkCalls(table, page, width) {
+  const offer = (kind,tiles,label) => ({kind,tiles,label,hand:null});
+  const chi = offer('chi',['5p','6p'],'chi 7p 5p 6p');
+  const calls = [offer('pass',[],'pass'),chi,chi,offer('chi',['5pr','6p'],'chi 7p 5pr 6p'),
+    offer('chi',['6p','8p'],'chi 7p 6p 8p'),offer('pon',['7p','7p'],'pon 7p 7p 7p'),
+    offer('daiminkan',['7p','7p','7p'],'daiminkan 7p 7p 7p 7p'),offer('ron',[],'ron')];
+  const hand = ['1m','2m','3m','5p','5pr','6p','7p','7p','7p','8p','1s','2s','3s'].map(tile=>({tile,drawn:false}));
+  table.paint({...testState,hand,actions:calls},[{id:1,actor:3,kind:'dahai',tile:'7p'}],false);
+  const buttons = [...page.querySelectorAll('#table #actions button')];
+  if (buttons.length!==calls.length-1 || buttons.at(-1).textContent!=='Pass') throw Error('Missing or duplicate calls');
+  if (page.querySelector('#call-source .tile')?.title!=='7 circles') throw Error('Missing called tile');
+  const board = page.querySelector('#table').getBoundingClientRect();
+  const rack = page.querySelector('#player-rack').getBoundingClientRect();
+  const felt = page.querySelector('.felt').getBoundingClientRect();
+  for (const b of buttons) {
+    const r = b.getBoundingClientRect();
+    if (r.left<board.left || r.right>board.right || r.top<felt.bottom-0.5 || r.bottom>rack.top+0.5 || r.height<44) {
+      throw Error('Call option outside its row at '+width+' px');
+    }
+  }
+  const chiButton = buttons.find(b=>b.getAttribute('aria-label')===chi.label);
+  chiButton.focus();
+  const marked = [...page.querySelectorAll('#hand .call-tile')].map(tile=>tile.title);
+  if (marked.join(',')!=='5 circles,6 circles') throw Error('Matching tile highlight failed');
+  chiButton.blur();
+  return buttons;
 }
 
 async function run() {
@@ -83,8 +111,20 @@ async function run() {
   for (const width of [320,390,540,541,850,851,1280]) {
     frame.style.width = width+'px';
     for (const sets of cases) {populate(table,sets); checkGeometry(page,width);}
+    checkCalls(table,page,width);
   }
-  result.textContent = 'Passed single-click discard and 49 rack layouts.';
+  const redChi = checkCalls(table,page,1280).find(b=>b.getAttribute('aria-label')==='chi 7p 5pr 6p');
+  redChi.click();
+  if (moves.length!==2 || moves.at(-1).action!==3) throw Error('Red chi submitted the wrong legal index');
+  await new Promise(resolve=>setTimeout(resolve,0));
+  if (!page.querySelector('#call-tray').hidden) throw Error('Call tray lingered after the move');
+  const pass = checkCalls(table,page,1280).at(-1);
+  pass.click();
+  if (moves.length!==3 || moves.at(-1).action!==0) throw Error('Pass submitted the wrong legal index');
+  await new Promise(resolve=>setTimeout(resolve,0));
+  table.paint(testState,[],true);
+  if (!page.querySelector('#call-tray').hidden || !page.querySelector('#playback-controls button')) throw Error('Playback controls misplaced');
+  result.textContent = 'Passed single-click play, legal call placement and 49 rack layouts.';
   result.dataset.status = 'passed';
 }
 run().catch(error=>{result.textContent=error.message;result.dataset.status='failed';});
