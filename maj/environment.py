@@ -3,7 +3,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from riichienv import Action, GameRule, RiichiEnv
+from riichienv import Action, GameRule, Meld, RiichiEnv
 
 
 @dataclass
@@ -38,6 +38,7 @@ class Decision:
     meld_tiles: tuple[int, ...] = ()
     own_melds: tuple[tuple[int, ...], ...] = ()
     trace: PolicyTrace | None = field(default=None, compare=False, repr=False)
+    hand_melds: tuple[Meld, ...] = field(default=(), compare=False, repr=False)
 
 
 class Agent(Protocol):
@@ -55,7 +56,7 @@ def observe(obs, *, trace=False):
         tuple(obs.riichi_declared), tuple(obs.new_events()), tuple(obs.legal_actions()),
         tuple(tile for seat_melds in melds for meld in seat_melds for tile in meld.tiles),
         tuple(tuple(m.tiles) for m in melds[obs.player_id]),
-        PolicyTrace() if trace else None,
+        PolicyTrace() if trace else None, tuple(melds[obs.player_id]),
     )
 
 

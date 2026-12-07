@@ -4,6 +4,7 @@ import json
 import math
 from riichienv import ActionType as T, calculate_shanten
 from .call_policy import CallPolicy, POLICIES, hand_v1
+from .hand_value import declaration_pending, value_options
 from .efficiency import FEATURES, discard_options, softmax
 
 FULL_FEATURES = (*FEATURES, 'shanten_loss', 'late_shanten_loss', 'furiten_tenpai',
@@ -11,6 +12,10 @@ FULL_FEATURES = (*FEATURES, 'shanten_loss', 'late_shanten_loss', 'furiten_tenpai
 
 CONTEXT_FEATURES = (*FULL_FEATURES, 'outside_incumbent_candidates', 'loss_beyond_incumbent',
                     'break_good_tenpai')
+
+VALUE_FEATURES = (*CONTEXT_FEATURES, 'discard_flexibility_cost', 'conditional_win_value')
+COMMITMENT_FEATURES = (*VALUE_FEATURES, 'late_furiten_declaration')
+FEATURE_SETS = (FULL_FEATURES, CONTEXT_FEATURES, VALUE_FEATURES, COMMITMENT_FEATURES)
 
 SHANTEN_LOSS = FULL_FEATURES.index('shanten_loss')
 FURITEN = FULL_FEATURES.index('furiten_tenpai')
@@ -20,7 +25,7 @@ DECLARE_RIICHI = FULL_FEATURES.index('declare_riichi')
 class FullDiscard(CallPolicy):
     def __init__(self, weights, temperature, base, rng=None, monitor=None):
         super().__init__(base.weights, base.tanyao, base.value_gain)
-        if len(weights) not in (len(FULL_FEATURES), len(CONTEXT_FEATURES)) or not all(map(math.isfinite, weights)):
+        if len(weights) not in tuple(map(len, FEATURE_SETS)) or not all(map(math.isfinite, weights)):
             raise ValueError('invalid full-discard weights')
         if not math.isfinite(temperature) or temperature <= 0:
             raise ValueError('invalid temperature')
@@ -33,7 +38,7 @@ class FullDiscard(CallPolicy):
     @classmethod
     def load(cls, filename):
         data = json.loads((POLICIES / filename).read_text())
-        if (data['version'] != 1 or tuple(data['features']) not in (FULL_FEATURES, CONTEXT_FEATURES)
+        if (data['version'] != 1 or tuple(data['features']) not in FEATURE_SETS
                 or len(data['features']) != len(data['weights'])):
             raise ValueError('incompatible full-discard checkpoint')
         return cls(data['weights'], data['temperature'], hand_v1())
@@ -51,25 +56,41 @@ class FullDiscard(CallPolicy):
         return [(i, (*f, float(i not in eligible), max(0, f[SHANTEN_LOSS]-base_loss),
                      float(good_tenpai and f[SHANTEN_LOSS] > 0)), tie) for i, f, tie in options]
 
+    def add_value(self, d, options, *, riichi, declaring, annotate=False):
+        shape, value = self.weights[len(CONTEXT_FEATURES):len(VALUE_FEATURES)]
+        options = value_options(d, options, SHANTEN_LOSS, riichi=riichi,
+                                use_shape=bool(shape) or self.rng is not None,
+                                use_value=bool(value) or self.rng is not None, annotate=annotate)
+        if len(self.weights) == len(COMMITMENT_FEATURES):
+            cost = (.5 + .5 * min(1., len(d.discards[d.seat]) / 18)) if declaring else 0.
+            options = [(i, (*features, cost * features[FURITEN]), tie) for i, features, tie in options]
+        return options
+
     def act(self, d):
         candidates = [i for i, a in enumerate(d.legal) if a.action_type == T.Discard]
         if not candidates or any(a.action_type in (T.Ron, T.Tsumo) for a in d.legal):
             return super().act(d)
         options = discard_options(d, candidates, allow_retreat=True)
-        if len(self.weights) == len(CONTEXT_FEATURES):
+        if len(self.weights) >= len(CONTEXT_FEATURES):
             options = self.with_context(d, candidates, options)
-        scores = [sum(w * x for w, x in zip(self.weights, features)) for _, features, _ in options]
+        context_options = options
+        def score(features):
+            return sum(w * x for w, x in zip(self.weights, features))
+        if len(self.weights) >= len(VALUE_FEATURES):
+            pending = declaration_pending(d)
+            options = self.add_value(d, options, riichi=pending, declaring=pending and not d.riichi[d.seat],
+                                     annotate=True)
+        scores = [score(features) for _, features, _ in options]
         riichi = next((i for i, a in enumerate(d.legal) if a.action_type == T.Riichi), None)
         if riichi is not None:
-            # The engine offers declaration only in closed tenpai. On the next
-            # decision it restricts the discard to legal tenpai continuations.
-            keep = max((j for j, (_, f, _) in enumerate(options) if f[SHANTEN_LOSS] == 0),
-                       key=lambda j: (scores[j], options[j][2]))
-            _, features, tie = options[keep]
+            continuations = [o for o in context_options if o[1][SHANTEN_LOSS] == 0]
+            if len(self.weights) >= len(VALUE_FEATURES):
+                continuations = self.add_value(d, continuations, riichi=True, declaring=True)
+            _, features, tie = max(continuations, key=lambda o: (score(o[1]), o[2]))
             declaration = list(features)
             declaration[DECLARE_RIICHI] = 1.
             options.append((riichi, tuple(declaration), tie))
-            scores.append(scores[keep] + self.weights[DECLARE_RIICHI])
+            scores.append(score(features) + self.weights[DECLARE_RIICHI])
         if d.trace:
             d.trace.metric = 'Policy score'
             d.trace.detail = 'All legal discards compete. Training samples these shares. Live opponents play the highest score.'

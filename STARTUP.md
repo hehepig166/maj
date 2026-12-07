@@ -27,7 +27,7 @@ uv run --locked python -m scripts.replay --seed 42 --agents discard-v1 shanten d
 
 Open the resulting HTML file in your browser, or include `--open` to launch it locally. On a training host, copy the single file to your desktop. The replay includes the table renderer, complete MJAI events, the decision trace and final standings.
 
-The four agent arguments are in initial East, South, West, North order. The default replay lineup uses four hand-v1 agents. Choose ukeire for a tile-efficiency opponent, push-fold for the fitted defensive challenger, or shanten for the original baseline. A linear seat loads the weights in `data/scores/rank-gradient.json`; pass `--weights PATH` to use another training output. Each invocation runs a new seeded match. Earlier score-only JSON files lack the moves needed for playback.
+The four agent arguments are in initial East, South, West, North order. The default replay lineup uses four value-context agents. Choose ukeire for a tile-efficiency opponent, push-fold for the fitted defensive challenger, or shanten for the original baseline. A linear seat loads the weights in `data/scores/rank-gradient.json`; pass `--weights PATH` to use another training output. Each invocation runs a new seeded match. Earlier score-only JSON files lack the moves needed for playback.
 
 Use the arrows on the table to step by event, Space for autoplay, and the seat buttons to rotate the viewpoint. The side panel jumps between decisions, including passes, and shows all responding seats when multiple agents act at the same event. The replay contains all four hands for analysis. Each policy receives its ordinary seat-visible input during play.
 
@@ -63,7 +63,7 @@ Live play uses the replay’s 3D board from your seat. Called tiles leave the ri
 
 The **Opponent model** selector at the top of the control panel shows the model shared by all three opponents and your hints. Choose another model on your turn to compare its recommendation on the same hand. The switch takes effect immediately. Refresh resumes the selected model, and replay labels each decision with the model active when it was made.
 
-New tables use hand-v1, trained on settled hand points and final placement. Use --policy calls-v2 for its predecessor. Resumed games keep their latest selected model. They open for value honors or all simples and adjust discards against announced riichi. Generate a replay with `--agents calls-v2 calls-v2 calls-v2 calls-v2`. Reproduce selection with `python -m scripts.train_calls OUTPUT` followed by `python -m scripts.train_calls OUTPUT2 --refine` from the locked environment.
+New tables use value-context. Select hand-v1 for the earlier policy trained on settled hand points and final placement. Use --policy calls-v2 for its predecessor. Resumed games keep their latest selected model. They open for value honors or all simples and adjust discards against announced riichi. Generate a replay with `--agents calls-v2 calls-v2 calls-v2 calls-v2`. Reproduce selection with `python -m scripts.train_calls OUTPUT` followed by `python -m scripts.train_calls OUTPUT2 --refine` from the locked environment.
 
 ## Inspect AI policy scores
 
@@ -103,3 +103,9 @@ python -m scripts.fit_expert_discards TRAIN.jsonl VALIDATION.jsonl data/rollouts
 python -m scripts.train_full_discard data/rollouts/retreat-expert --expert-init data/rollouts/expert-fit/expert.json
 python -m scripts.train_full_discard data/rollouts/retreat-context --context
 ```
+
+### Hand value in live play
+
+Select **value-context** under **Opponent model** to use the same model for the advisor and all three AI seats. The discard panel shows average base ron and total tsumo payments for each tenpai continuation with publicly unseen waits. Red fives, visible indicators, legal yaku, melds, seat wind, round wind and own-discard furiten enter the calculation. The estimate excludes ura dora, ippatsu, honba and table sticks. A wait's availability and discard danger are scored separately. Earlier in a hand the policy values nearby suited draws and retains the trained direct dora-discard penalty.
+
+To reproduce the two seeded direct searches, run `python -m scripts.fit_hand_value data/rollouts/value-fit` and `python -m scripts.fit_hand_value data/rollouts/furiten-fit --furiten`. Use a fresh output directory for each run.

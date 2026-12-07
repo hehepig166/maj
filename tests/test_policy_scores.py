@@ -10,7 +10,7 @@ from maj.table import Table
 
 class PolicyScoreTests(unittest.TestCase):
     def test_live_hint_uses_the_model_scores_and_shanten_filter(self):
-        table = Table(0)
+        table = Table(0, policy='hand-v1')
         hint = table.state()['hint']
         d = observe(table.pending[0])
         policy = hand_v1()

@@ -11,7 +11,7 @@ from tests.test_settlement import triple_ron_wall
 
 class TableTests(unittest.TestCase):
     def test_human_pause_private_view_and_restore(self):
-        self.assertEqual(Table(42).policy, 'hand-v1')
+        self.assertEqual(Table(42).policy, 'value-context')
         table = Table(42, policy='calls-v2')
         state = table.state()
         self.assertEqual(state, table.state())
@@ -37,7 +37,7 @@ class TableTests(unittest.TestCase):
             self.assertEqual(restored.state(), table.state())
 
     def test_switch_preserves_turn_and_historical_model_scores(self):
-        table = Table(0)
+        table = Table(0, policy='hand-v1')
         table.choose(0)
         before = table.state()
         original_choices = {step: group.copy() for step, group in table.choices.items()}
@@ -113,7 +113,7 @@ class TableTests(unittest.TestCase):
             table.choose(0)
 
     def test_wins_wait_through_refresh_and_resume_the_same_match(self):
-        table = Table(0)
+        table = Table(0, policy='hand-v1')
         policy = hand_v1()
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'table.json'

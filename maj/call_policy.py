@@ -128,5 +128,6 @@ MATCH_POLICIES = {
     'retreat-rl': partial(full_discard, 'retreat_rl.json'),
     'retreat-expert': partial(full_discard, 'retreat_expert.json'),
     'retreat-context': partial(full_discard, 'retreat_context.json'),
+    'value-context': partial(full_discard, 'value_context.json'),
 }
-DEFAULT_OPPONENT = 'hand-v1'
+DEFAULT_OPPONENT = 'value-context'
