@@ -1,7 +1,9 @@
 'use strict';
 const el = id => document.getElementById(id);
 const names = ['You', 'Right AI', 'Across AI', 'Left AI'];
-const winds = ['East', 'South', 'West', 'North'];
+const winds = ['東', '南', '西', '北'];
+const handNumbers = ['一', '二', '三', '四'];
+const seatWind = (seat,dealer) => winds[(seat-dealer+4)%4];
 const honors = ['E', 'S', 'W', 'N', 'P', 'F', 'C'];
 const honorNames = [...winds, 'White dragon', 'Green dragon', 'Red dragon'];
 const suits = {m: 'characters', p: 'circles', s: 'bamboo'};
@@ -99,7 +101,7 @@ function drawBoard(s, events, watching) {
     }
     const rail = i === 0 ? el('player-rack') : add(el('rails'), 'div', '', 'rail rail-'+i);
     const label = i === 0 ? el('player-seat') : add(rail, 'div', '', 'seat-meta');
-    add(label,'span',winds[(i-s.dealer+4)%4]+' · '+names[i]);
+    add(label,'span',seatWind(i,s.dealer)+' · '+names[i]);
     add(label,'span',numbers.format(s.scores[i]),'points');
     if (seat.ready) add(label,'span','Riichi','ready');
     const hand = add(rail, 'div', '', 'concealed');
@@ -203,9 +205,10 @@ new ResizeObserver(centerCalls).observe(el('table'));
 function paint(s,events,watching) {
   playing = watching;
   document.getElementById('policy').textContent = s.policy;
-  el('round').textContent = winds[s.wind]+' '+s.number;
-  el('remaining').textContent = s.done ? 'Match complete' : s.tiles_left+' tiles left';
-  el('counters').textContent = s.honba+' honba · '+s.sticks+' sticks';
+  el('round').textContent = winds[s.wind]+handNumbers[s.number-1]+'局';
+  el('seat-wind').textContent = seatWind(0,s.dealer);
+  el('remaining').textContent = s.done ? '終局' : '残'+s.tiles_left+'枚';
+  el('counters').textContent = s.honba+'本場 · 供託'+s.sticks;
   el('dora').replaceChildren(); s.indicators.forEach(t=>tile(el('dora'),t));
   drawBoard(s,events,watching);
   el('decision').hidden = s.done; el('final').hidden = !s.done;

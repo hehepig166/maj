@@ -21,8 +21,12 @@ button.tile{cursor:pointer;touch-action:manipulation}button.tile:disabled{cursor
 #dora-box>span{display:block;font-size:clamp(8px,1.13cqw,13px);color:#dbe9dd}#dora{display:flex;--w:2.8cqw;margin-top:2px}
 #center{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);width:18%;min-height:13%;padding:.7cqw .3cqw;text-align:center;display:flex;flex-direction:column;justify-content:center;
   background:#182d31;border:2px solid #75817c;border-radius:1.2cqw;box-shadow:0 .4cqw .5cqw #092f2d9c;font-variant-numeric:tabular-nums}
-#round{font:650 clamp(13px,2.2cqw,27px)/1.18 system-ui;color:#fff4ce}
+.winds{display:flex;align-items:baseline;justify-content:center;gap:.65cqw;white-space:nowrap}
+#round{font:650 clamp(12px,2.2cqw,27px)/1.18 system-ui;color:#fff4ce}
+.own-wind{font:500 clamp(9px,1.35cqw,16px)/1.2 system-ui;color:#cfdbd4}
+#seat-wind{font-size:1.2em;color:#fff4ce}
 #remaining{font-size:clamp(10px,1.5cqw,17px);color:#a5e4e5}#counters{font-size:clamp(8px,1.1cqw,12px);color:#cfdbd4}
+#remaining,#counters{white-space:nowrap;line-height:1.25}
 .river{--rt:var(--river-size);position:absolute;display:grid;grid-template-columns:repeat(6,var(--rt));grid-auto-rows:calc(var(--rt)*1.35);gap:1px;align-content:start;--w:var(--rt);min-width:calc(6*var(--rt) + 5px)}
 .river .tile{height:calc(var(--w)*1.35)}.river .riichi{transform:rotate(-90deg) scale(.78)}
 .river .last{outline:2px solid #ffe56d;outline-offset:-1px;filter:drop-shadow(0 0 3px #ffe279);z-index:1}
@@ -81,7 +85,7 @@ details>summary{cursor:pointer;font-weight:620}#history,#results{margin-top:5px}
 @media(max-width:540px){.workspace{gap:8px}#table{border-width:3px}
  .felt{aspect-ratio:1.28}#table{--river-size:3.8cqw;--own:6.55cqw;--back:2.65cqw;--meld:3.7cqw}.player-area{padding-inline:2%}
  .rail-0 .meld-zone{--w:4.65cqw}.rail-2{left:28%;right:3%}
- #dora-box{left:2%;top:2%}#dora{--w:4.3cqw}#center{width:21%}.r1{left:63%}.r3{right:63%}
+ #dora-box{left:2%;top:2%}#dora{--w:4.3cqw}#center{width:25%}.r1{left:63%}.r3{right:63%}
  .seat-meta{font-size:9px}.panel{padding:9px}.control{min-height:37px}#table:before{inset:3% 2%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 

@@ -33,6 +33,19 @@ function populate(table, setsBySeat) {
 
 function checkGeometry(doc,width) {
   const board = doc.querySelector('#table').getBoundingClientRect();
+  const center = doc.querySelector('#center').getBoundingClientRect();
+  for (const label of doc.querySelectorAll('#round,.own-wind,#remaining,#counters')) {
+    const range = doc.createRange();
+    range.selectNodeContents(label);
+    const r = range.getBoundingClientRect();
+    if (r.left<center.left || r.right>center.right) throw Error('Text exceeds center panel at '+width+' px');
+    for (const tile of doc.querySelectorAll('.river .tile')) {
+      const b = tile.getBoundingClientRect();
+      if (Math.min(r.right,b.right)>Math.max(r.left,b.left) && Math.min(r.bottom,b.bottom)>Math.max(r.top,b.top)) {
+        throw Error(label.textContent+' overlaps '+tile.parentElement.className+' at '+width+' px');
+      }
+    }
+  }
   const items = [...doc.querySelectorAll('.rail .tile,.seat-meta,.river .tile,#dora-box,#center')];
   const boxes = items.map(e=>e.getBoundingClientRect());
   for (const [i,item] of items.entries()) {
@@ -117,6 +130,18 @@ async function run() {
   const script = page.createElement('script');
   script.textContent = js; page.body.append(script);
   await new Promise(resolve=>setTimeout(resolve,0));
+  const windCases = [
+    [0,1,0,0,'東一局','東'], [0,2,1,0,'東二局','北'], [0,2,1,1,'東二局','北'],
+    [1,3,2,0,'南三局','西'], [1,4,3,0,'南四局','南'], [2,1,0,0,'西一局','東']
+  ];
+  for (const [wind,number,dealer,honba,round,seat] of windCases) {
+    for (const watching of [false,true]) {
+      table.paint({...testState,wind,number,dealer,honba},[],watching);
+      if (page.querySelector('#round').textContent!==round || page.querySelector('#seat-wind').textContent!==seat ||
+          !page.querySelector('#player-seat').textContent.startsWith(seat+' · ')) throw Error('Incorrect winds in '+round);
+    }
+  }
+  table.paint(testState,[],false);
   page.querySelector('#hand button:enabled').click();
   if (moves.length!==1 || moves[0].action!==0 || moves[0].revision!==0) throw Error('Expected one discard on the first click');
   await new Promise(resolve=>setTimeout(resolve,0));
@@ -146,7 +171,7 @@ async function run() {
   await new Promise(resolve=>setTimeout(resolve,0));
   table.paint(testState,[],true);
   if (!page.querySelector('#call-tray').hidden || !page.querySelector('#playback-controls button')) throw Error('Playback controls misplaced');
-  result.textContent = 'Passed single-click play, centered calls, rack clearances and full-table viewport checks.';
+  result.textContent = 'Passed wind rotation, center-panel clearance, single-click play, centered calls and viewport checks.';
   result.dataset.status = 'passed';
 }
 run().catch(error=>{result.textContent=error.message;result.dataset.status='failed';});
