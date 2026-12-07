@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
 from threading import Lock
+from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
 from maj.call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
@@ -35,6 +36,8 @@ def main():
         '/': ('table.html', 'text/html; charset=utf-8'),
         '/table.css': ('table.css', 'text/css; charset=utf-8'),
         '/table.js': ('table.js', 'text/javascript; charset=utf-8'),
+        '/policy_scores.js': ('policy_scores.js', 'text/javascript; charset=utf-8'),
+        '/policy_scores.css': ('policy_scores.css', 'text/css; charset=utf-8'),
         '/tiles.png': ('assets/tiles.png', 'image/png'),
         '/tile-art.txt': ('assets/tile-art.txt', 'text/plain; charset=utf-8'),
     }
@@ -83,6 +86,18 @@ def main():
                 with table_lock:
                     state = table.state()
                 self.reply(200, state)
+            elif urlsplit(self.path).path == '/policy-choices':
+                query = parse_qs(urlsplit(self.path).query)
+                requested = query.get('event', [])
+                if len(requested) > 3 or any(not key.isascii() or not key.isdigit() or len(key) > 9
+                                             for key in requested):
+                    return self.reply(400, {'error': 'Invalid decision.'})
+                with table_lock:
+                    choices = {key: table.policy_history[int(key)] for key in requested
+                               if int(key) in table.policy_history} if query.get('id') == [table.id] else None
+                if choices is None:
+                    return self.reply(409, {'error': 'The match has changed.'})
+                self.reply(200, choices)
             else:
                 self.reply(404, {})
 

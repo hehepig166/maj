@@ -63,7 +63,9 @@ def discard_options(d, candidates):
     representatives = {}
     for i in sorted(candidates, key=lambda j: (d.legal[j].tile != d.drawn_tile, j)):
         tile = d.legal[i].tile
-        representatives.setdefault((tile // 4, tile in RED), i)
+        rep = representatives.setdefault((tile // 4, tile in RED), i)
+        if d.trace and rep != i:
+            d.trace.equivalent[i] = rep
     distances = {}
     hands = {}
     for kind, _ in representatives:
@@ -86,6 +88,8 @@ def discard_options(d, candidates):
     options = []
     for (kind, red), i in representatives.items():
         if distances[kind] != best:
+            if d.trace:
+                d.trace.notes[i] = 'Higher shanten'
             continue
         copies = sum(unseen[t] for t in improvement_kinds(hands[kind], best))
         neighbors = sum(
@@ -113,8 +117,15 @@ def discard_options(d, candidates):
 class Ukeire(Shanten):
     def discard(self, d, candidates):
         if len(candidates) == 1:
+            if d.trace:
+                d.trace.detail = 'Only one eligible discard.'
             return candidates[0]
-        return max(discard_options(d, candidates), key=lambda o: (o[1][0], o[2]))[0]
+        options = discard_options(d, candidates)
+        if d.trace:
+            d.trace.metric = 'Log ukeire'
+            d.trace.detail = 'Among minimum-shanten discards, prefer more unseen improving tiles.'
+            d.trace.scores.update((i, f[0]) for i, f, _ in options)
+        return max(options, key=lambda o: (o[1][0], o[2]))[0]
 
 
 class DiscardModel(Shanten):
@@ -136,9 +147,16 @@ class DiscardModel(Shanten):
 
     def discard(self, d, candidates):
         if len(candidates) == 1:
+            if d.trace:
+                d.trace.detail = 'Only one eligible discard.'
             return candidates[0]
         options = discard_options(d, candidates)
         scores = [sum(w * f for w, f in zip(self.weights, features)) for _, features, _ in options]
+        if d.trace:
+            d.trace.metric = 'Policy score'
+            d.trace.detail = ('Higher weighted score wins among minimum-shanten discards. Ties preserve red fives, then prefer the draw.'
+                              if self.rng is None else 'Sampled from minimum-shanten discards using their weighted scores.')
+            d.trace.scores.update((o[0], score) for o, score in zip(options, scores))
         if self.rng is None:
             best = max(range(len(options)), key=lambda j: (scores[j], options[j][2]))
         else:
@@ -169,6 +187,8 @@ class PushFold(Shanten):
 
     def discard(self, d, candidates):
         if len(candidates) == 1:
+            if d.trace:
+                d.trace.detail = 'Only one eligible discard.'
             return candidates[0]
         if self.fold_shanten is not None and not d.riichi[d.seat]:
             threats = [
@@ -181,6 +201,8 @@ class PushFold(Shanten):
                     i for i in candidates if all(d.legal[i].tile // 4 in river for river in threats)
                 ]
                 if safe:
+                    if d.trace:
+                        d.trace.notes.update((i, 'Defense filter') for i in candidates if i not in safe)
                     candidates = safe
         unseen = unseen_counts(d)
 
@@ -196,6 +218,11 @@ class PushFold(Shanten):
                 if 2 <= rank <= 7:
                     side_copies += unseen[kind + 1]
             keep_value = 2 * f[1] + f[2] + f[3] + side_copies / 8
-            return f[0] - self.value_weight * keep_value, tie
+            score = f[0] - self.value_weight * keep_value
+            if d.trace:
+                d.trace.metric = 'Push/fold score'
+                d.trace.detail = 'Prefer the highest adjusted tile-efficiency score among eligible discards.'
+                d.trace.scores[i] = score
+            return score, tie
 
         return max(discard_options(d, candidates), key=priority)[0]

@@ -231,8 +231,61 @@ function placeCalls() {
   tray.style.top = ((rackTop+riverBottom-buttons.height)/2 - table.getBoundingClientRect().top)+'px';
 }
 const boardResize = new ResizeObserver(placeCalls);
+let displayedState, policyRequest = 0, studyMatch;
+const studyCache = new Map();
+async function showPolicy(s) {
+  const request = ++policyRequest;
+  if (studyMatch !== s.id) {studyCache.clear();studyMatch=s.id;}
+  const recent = (s.recent_policy || []).slice().reverse();
+  const reveal = el('study-tiles').checked;
+  const missing = recent.filter(d=>!studyCache.has(d.event));
+  const box = el('policy-choices');
+  const expanded = new Set([...box.querySelectorAll('details[data-event][open]')].map(node=>node.dataset.event));
+  box.replaceChildren();
+  if (s.hint) {
+    add(box,'h3','Your turn · '+s.policy,'policy-heading');
+    renderPolicyScores(box,s.hint,'AI pick');
+  }
+  let unavailable = false;
+  if (reveal && missing.length) {
+    const query = new URLSearchParams({id:s.id});
+    for (const d of missing) query.append('event',d.event);
+    try {
+      const response = await fetch('/policy-choices?'+query);
+      if (!response.ok) throw Error();
+      const choices = await response.json();
+      if (request !== policyRequest) return;
+      for (const d of missing) if (choices[d.event]) studyCache.set(d.event,choices[d.event]);
+    } catch {
+      if (request !== policyRequest) return;
+      unavailable = true;
+    }
+  }
+  for (const [i,redacted] of recent.entries()) {
+    const d = (reveal && studyCache.get(redacted.event)) || redacted;
+    const title = names[d.seat]+' · '+d.options[d.chosen];
+    const inline = !s.hint && i===0;
+    const section = inline ? box : add(box,'details','','policy-previous');
+    if (!inline) {
+      section.dataset.event = redacted.event;
+      section.open = expanded.has(String(redacted.event));
+    }
+    add(section,inline?'h3':'summary',title,'policy-heading');
+    renderPolicyScores(section,d,'Played');
+  }
+  if (unavailable) add(box,'p','Could not load alternative tile names. Toggle the checkbox to retry.','policy-note');
+  if (!s.hint && !recent.length) add(box,'p','Waiting for a policy decision.','policy-note');
+}
+function refreshPolicyPanel() {
+  if (el('policy-panel').open && displayedState) showPolicy(displayedState);
+  else policyRequest++;
+}
+el('policy-panel').ontoggle = refreshPolicyPanel;
+el('study-tiles').onchange = refreshPolicyPanel;
 function paint(s,events,watching) {
   playing = watching;
+  displayedState = s;
+  if (el('policy-panel').open) showPolicy(s);
   document.getElementById('policy').textContent = s.policy;
   drawBoard(s,events,watching);
   el('decision').hidden = s.done || !!s.winners; el('final').hidden = !s.done || !!s.winners;

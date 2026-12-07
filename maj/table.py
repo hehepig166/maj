@@ -9,7 +9,7 @@ from riichienv.convert import tid_to_mjai
 
 from .call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
 from .environment import engine, observe
-from .replay import action_label, record
+from .replay import action_label, policy_decision, record
 
 
 class Table:
@@ -23,6 +23,9 @@ class Table:
         self.game = engine(seed)
         self.pending = self.game.reset(seed=seed)
         self.agents = [None] + [self.opponent() for _ in range(3)]
+        self.advisor = self.opponent()
+        self.recent_policy = []
+        self.policy_history = {}
         self.advance()
 
     def opponent(self):
@@ -39,22 +42,36 @@ class Table:
             if 0 in self.pending and human is None:
                 return
             moves = {}
+            decisions = {}
             for seat, raw in self.pending.items():
-                d = observe(raw)
+                d = observe(raw, trace=seat != 0)
                 i = human if seat == 0 else self.agents[seat].act(d)
                 moves[seat] = d.legal[i]
+                if seat != 0 and moves[seat].action_type != T.Pass:
+                    decisions[seat] = (d, i)
             # Capture the visible board before an opponent acts, even if the move ends the hand.
             if ai_frames is not None and any(
                 seat != 0 and move.action_type != T.Pass for seat, move in moves.items()
             ):
                 ai_frames.append(self.state(watching=True))
             winning_moves = {s: m for s, m in moves.items() if m.action_type in (T.Ron, T.Tsumo)}
+            log_start = len(self.game.mjai_log) if decisions else 0
             if winning_moves:
                 self._step_with_win(moves, winning_moves)
-                if self.review is not None:
-                    return
             else:
                 self.pending = self.game.step(moves)
+            if decisions:
+                for event_id, event in enumerate(self.game.mjai_log[log_start:], log_start):
+                    seat = event.get('actor')
+                    if seat in decisions and event['type'] == json.loads(moves[seat].to_mjai())['type']:
+                        d, i = decisions.pop(seat)
+                        self.policy_history[event_id] = policy_decision(d, i)
+                        public = policy_decision(d, i, conceal_alternatives=True)
+                        self.recent_policy.append(dict(public, event=event_id))
+                self.recent_policy = self.recent_policy[-3:]
+            if self.review is not None:
+                self.review['recent_policy'] = self.recent_policy.copy()
+                return
             human = None
 
     def _step_with_win(self, moves, winning_moves):
@@ -133,9 +150,12 @@ class Table:
         if not self.game.done():
             raise ValueError('Finish the match to open its replay.')
         picks = iter(self.picks)
+        advisor = self.opponent()
 
         class Human:
             def act(self, decision):
+                if decision.trace:
+                    decision.trace.recommendation = advisor.act(decision)
                 return next(picks)
 
         replay = record(self.seed, [Human(), *(self.opponent() for _ in range(3))])
@@ -157,6 +177,7 @@ class Table:
             scores=game.scores(),
             ranks=game.ranks(),
             policy=self.policy,
+            recent_policy=self.recent_policy.copy(),
         )
         last_hand = None
         outcomes = []
@@ -221,7 +242,8 @@ class Table:
             )
             return state
         raw = self.pending[0]
-        d = observe(raw)
+        d = observe(raw, trace=True)
+        state['hint'] = policy_decision(d, self.advisor.act(d))
 
         def tile(t):
             return tid_to_mjai(t)

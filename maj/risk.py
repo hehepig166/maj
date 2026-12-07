@@ -96,6 +96,10 @@ class RiskPolicy(CallPolicy):
                         * probability(self.risk_weights, f)
                         * (1.5 if s == d.dealer else 1)
                     )
+            if d.trace:
+                d.trace.metric = 'Risk-adjusted score'
+                d.trace.detail = 'Prefer the highest weighted score after allowing for deal-in risk.'
+                d.trace.scores[i] = score
             return score, tie
 
         return max(options, key=priority)[0]

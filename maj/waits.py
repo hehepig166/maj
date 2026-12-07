@@ -56,9 +56,13 @@ class WaitPolicy(CallPolicy):
     def discard(self, d, candidates):
         candidates = self.discard_candidates(d, candidates)
         if len(candidates) == 1:
+            if d.trace:
+                d.trace.detail = 'Only one eligible discard.'
             return candidates[0]
         options = discard_options(d, candidates)
         if len(options) == 1:
+            if d.trace:
+                d.trace.detail = 'Only one minimum-shanten discard.'
             return options[0][0]
         unseen = unseen_counts(d)
         river = {t // 4 for t in d.discards[d.seat]}
@@ -73,4 +77,8 @@ class WaitPolicy(CallPolicy):
                 kinds = tuple(sorted(t // 4 for t in after))
                 score += self.strength * quality(kinds, distance, unseen, river | {cut // 4})
             ranked.append((score, tie, i))
+            if d.trace:
+                d.trace.metric = 'Wait-adjusted score'
+                d.trace.detail = 'Rank eligible discards by their weighted score and wait quality.'
+                d.trace.scores[i] = score
         return max(ranked)[-1]

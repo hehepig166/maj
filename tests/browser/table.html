@@ -94,16 +94,16 @@ async function checkCalls(table, page, width) {
 }
 
 async function run() {
-  const [html,css,js] = await Promise.all(['table.html','table.css','table.js'].map(async name => {
+  const [html,css,js,scoreJs,scoreCss] = await Promise.all(['table.html','table.css','table.js','policy_scores.js','policy_scores.css'].map(async name => {
     const response = await fetch('../../maj/'+name);
     if (!response.ok) throw Error('Could not load '+name);
     return response.text();
   }));
   const doc = new DOMParser().parseFromString(html,'text/html');
   doc.querySelectorAll('script[src]').forEach(script=>script.remove());
-  doc.querySelector('link[rel="stylesheet"]').remove();
+  doc.querySelectorAll('link[rel="stylesheet"]').forEach(link=>link.remove());
   const style = doc.createElement('style');
-  style.textContent = css.replace('/tiles.png',new URL('../../maj/assets/tiles.png',location.href).href);
+  style.textContent = css.replace('/tiles.png',new URL('../../maj/assets/tiles.png',location.href).href)+scoreCss;
   doc.head.append(style);
   const loaded = new Promise(resolve=>{frame.onload=resolve;});
   frame.srcdoc = '<!doctype html>'+doc.documentElement.outerHTML;
@@ -119,8 +119,19 @@ async function run() {
   const ready = new Promise((resolve,reject)=>{renderer.onload=resolve;renderer.onerror=reject;});
   renderer.src = new URL('/viewer.js',location.href); page.head.append(renderer); await ready;
   const script = page.createElement('script');
-  script.textContent = js; page.body.append(script);
+  script.textContent = scoreJs+'\n'+js; page.body.append(script);
   await new Promise(resolve=>setTimeout(resolve,0));
+  const panel = page.getElementById('policy-panel');
+  if (panel.open || page.getElementById('study-tiles').checked) throw Error('Policy analysis must start folded');
+  const hint = {seat:0,chosen:1,options:['discard 3m','discard 6p','discard 8s'],
+    analysis:{metric:'Policy score',detail:'Test scores',values:[-0.5,1.25,null],notes:['','','Higher shanten']}};
+  table.paint({...testState,hint},[],false);
+  panel.open=true; await settle();
+  const scored=page.querySelectorAll('#policy-choices .policy-number');
+  if ([...scored].map(n=>n.textContent).join(',')!=='1.25,-0.5' ||
+      !page.querySelector('#policy-choices .policy-selected').textContent.includes('discard 6p') ||
+      !page.querySelector('#policy-choices .policy-others').textContent.includes('Higher shanten')) throw Error('Policy score ordering or filtering failed');
+  panel.open=false;
   const suitedTiles = ['3p','1m','7s','5pr','5mr','5sr'];
   const hand = testState.hand.map((t,i)=>({...t,tile:suitedTiles[i] ?? t.tile}));
   table.paint({...testState,hand,actions:hand.map((_,i)=>({hand:i}))},[],false);

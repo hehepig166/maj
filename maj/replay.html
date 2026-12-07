@@ -23,6 +23,7 @@ h2{font:normal 23px/1.2 Georgia,serif}.meta,.caption{color:var(--muted);font-siz
 .options{padding-left:20px}.score{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-top:7px}
 .score span:last-child,.meta{font-variant-numeric:tabular-nums}
 @media(max-width:850px){.workspace{grid-template-columns:1fr}.panel{padding:14px}.meta{max-width:50%;text-align:right}main{padding-top:10px}}
+/* POLICY_STYLE */
 </style>
 </head>
 <body><main>
@@ -33,10 +34,12 @@ h2{font:normal 23px/1.2 Georgia,serif}.meta,.caption{color:var(--muted);font-siz
 <section><h2>Policy decisions</h2>
 <div class="nav"><button id="prev">← Previous</button><button id="next">Next →</button></div>
 <p class="caption" id="position"></p><div id="choices" aria-live="polite"></div></section>
+<details id="policy-panel"><summary>AI policy scores</summary><div id="policy-choices"></div></details>
 <details><summary>Final standings</summary><div id="scores"></div></details>
 </aside></div></main>
 <script type="application/json" id="match"><!-- MATCH_DATA --></script>
 <script>/* VIEWER_BUNDLE */</script>
+<script>/* POLICY_SCRIPT */</script>
 <script>
 'use strict';
 const match = JSON.parse(document.getElementById('match').textContent);
@@ -65,10 +68,16 @@ function paint() {
   byId('position').textContent = 'Event '+step+' of '+totalSteps;
   const container = byId('choices');
   container.replaceChildren();
+  const analysis = byId('policy-choices');
+  analysis.replaceChildren();
   for (const d of match.choices[step] || []) {
     const card = add(container,'div','','choice');
     add(card,'span','Seat '+(d.seat+1)+' · '+match.agents[d.seat],'caption');
     add(card,'strong',d.options[d.chosen]);
+    if (byId('policy-panel').open) {
+      add(analysis,'h3','Seat '+(d.seat+1)+' · '+match.agents[d.seat],'policy-heading');
+      renderPolicyScores(analysis,d,'Played');
+    }
     const alternatives = [...new Set(d.options)].filter(v => v !== d.options[d.chosen]);
     if (alternatives.length) {
       const details = add(card,'details','');
@@ -82,9 +91,11 @@ function paint() {
     const label = {hora:'Win',ryukyoku:'Draw',end_kyoku:'End of hand',start_kyoku:'Start of hand',
                    reach_accepted:'Riichi accepted',dora:'Dora indicator revealed'}[event?.type];
     add(container,'p',label || 'No decision at this event.','caption');
+    if (byId('policy-panel').open) add(analysis,'p','No policy decision at this event.','policy-note');
   }
 }
 byId('hand').onchange = e => viewer.goToKyoku(Number(e.target.value));
+byId('policy-panel').ontoggle = paint;
 byId('prev').onclick = () => viewer.goToStep(positions.filter(s=>s<viewer.getPosition().step).pop());
 byId('next').onclick = () => viewer.goToStep(positions.find(s=>s>viewer.getPosition().step));
 viewer.on('positionChange',paint);

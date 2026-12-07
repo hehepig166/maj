@@ -43,6 +43,10 @@ class PlayServerTests(unittest.TestCase):
                         status, body = request('/state')
                         self.assertEqual(status, 200)
                         state = json.loads(body)
+                        self.assertEqual(request('/policy-choices?id=previous&event=1')[0], 409)
+                        choices_url = '/policy-choices?id=' + state['id']
+                        self.assertEqual(request(choices_url + '&event=invalid')[0], 400)
+                        self.assertEqual(request(choices_url), (200, b'{}'))
                         move = dict(id=state['id'], revision=state['revision'], action=0)
                         with ThreadPoolExecutor(max_workers=2) as pool:
                             results = list(pool.map(lambda _: request('/move', move), range(2)))

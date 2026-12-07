@@ -1,0 +1,11 @@
+.policy-note,.policy-metric,.policy-reason,.policy-others>summary{font-size:12px;line-height:1.4;color:#53675c}
+.policy-note,.policy-metric{margin:6px 0}.policy-metric{font-weight:650}
+.policy-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(25px,.48fr) auto;align-items:center;gap:2px 6px;padding:4px 2px;border-bottom:1px solid #dbe1d6;font-size:12px}
+.policy-selected{background:#e4eee2}.policy-action{overflow-wrap:anywhere}.policy-badge{display:block;color:#205c49;font-weight:700}
+.policy-number{font-variant-numeric:tabular-nums;text-align:right}.policy-bar{height:7px;position:relative;background:#e1e5db}
+.policy-bar::after{content:'';position:absolute;left:clamp(0px,var(--zero),calc(100% - 1px));height:100%;width:1px;background:#6d7d73}
+.policy-fill{height:100%;position:absolute;background:#8da59a}.policy-selected .policy-fill{background:#30725a}
+.policy-reason{grid-column:1/-1}.policy-others{margin-top:6px}.policy-others>summary{cursor:pointer}
+.policy-heading{margin:10px 0 2px;font-size:14px}.policy-previous{margin-top:8px;font-size:13px}
+.policy-study{display:block;font-size:12px;margin-top:8px}.policy-study input{vertical-align:middle}
+#policy-panel[open]{grid-column:1/-1}

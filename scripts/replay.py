@@ -46,6 +46,7 @@ def main():
     if path.suffix.lower() != '.html':
         parser.error('--output must name an .html file')
     replay = record(args.seed, [factories[a]() for a in args.agents])
+    replay['agents'] = list(args.agents)
     write_html(replay, path)
     print(path)
     if args.open:

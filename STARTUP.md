@@ -63,6 +63,14 @@ Live play uses the replay’s 3D board from your seat. Called tiles leave the ri
 
 New tables use hand-v1, trained on settled hand points and final placement. Use --policy calls-v2 for its predecessor. Resumed games keep their original opponents. They open for value honors or all simples and adjust discards against announced riichi. Generate a replay with `--agents calls-v2 calls-v2 calls-v2 calls-v2`. Reproduce selection with `python -m scripts.train_calls OUTPUT` followed by `python -m scripts.train_calls OUTPUT2 --refine` from the locked environment.
 
+## Inspect AI policy scores
+
+Expand **AI policy scores** on the live table to see what the current policy would play from your hand. After an opponent acts, the panel shows its choice and the scores of its alternatives. To see the tiles behind those alternatives during a practice game, select **Reveal opponents’ alternative tiles**.
+
+In a replay, open the same panel and step through decisions. **Played** marks the actual move. When reviewing your own seat, **AI pick** marks the policy’s recommendation. For hand-v1 discards, the highest weighted score wins among the candidates that pass its filters and achieve the best shanten. Chi and pon use shanten gain and tie-breakers. Rule decisions such as accepting a win display the reason. The score scale belongs to the current decision.
+
+The panel starts collapsed in both views. Newly exported HTML files include the scores and work offline. To add scores to an older standalone replay, export it again with the same seed, policies and weights.
+
 ## Reproduce the next discard experiments
 
 Run each command in the locked environment and give it a new output directory.

@@ -13,6 +13,8 @@ class LinearAgent(Shanten):
 
     def discard(self, d, candidates):
         if len(candidates) == 1:
+            if d.trace:
+                d.trace.detail = 'Only one eligible discard.'
             return candidates[0]
         options = []
         counts = [0] * 34
@@ -30,6 +32,12 @@ class LinearAgent(Shanten):
             value = sum(w*f for w, f in zip(self.weights, features))
             options.append((calculate_shanten(hand), value, features, i))
         best = min(row[0] for row in options)
+        if d.trace:
+            d.trace.metric = 'Policy score'
+            d.trace.detail = ('Maximize the weighted score among minimum-shanten discards.' if self.rng is None
+                              else 'Sampled from minimum-shanten discards using their weighted scores.')
+            d.trace.scores.update((i, value) for distance, value, _, i in options if distance == best)
+            d.trace.notes.update((i, 'Higher shanten') for distance, _, _, i in options if distance != best)
         options = [row for row in options if row[0] == best]
         if self.rng is None:
             return max(options, key=lambda r: (r[1], -r[2][3], r[2][4], -r[3]))[3]

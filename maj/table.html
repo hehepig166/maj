@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Live table · maj</title><link rel="stylesheet" href="/table.css">
-<script src="/viewer.js" defer></script><script src="/table.js" defer></script>
+<link rel="stylesheet" href="/policy_scores.css">
+<script src="/viewer.js" defer></script><script src="/policy_scores.js" defer></script><script src="/table.js" defer></script>
 </head>
 <body><main>
 <p id="error" role="alert"></p>
@@ -29,6 +30,10 @@
 <input id="pace" type="range" min="0" max="10" step="0.05" value="2">
 <div class="pace-limits" aria-hidden="true"><span>Instant</span><span>10 s</span></div>
 </section>
+<details id="policy-panel"><summary>AI policy scores</summary>
+  <label class="policy-study"><input type="checkbox" id="study-tiles"> Reveal opponents’ alternative tiles</label>
+  <div id="policy-choices"></div>
+</details>
 <details open><summary>Recent moves</summary><div id="history"></div></details>
 <details id="result-box"><summary>Hand results</summary><div id="results"></div></details>
 </aside></div><footer><span>Four-player South · <span id="policy"></span></span><a href="/tile-art.txt">Tile artwork credits</a></footer>

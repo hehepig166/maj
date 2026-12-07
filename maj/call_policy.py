@@ -33,6 +33,8 @@ class CallPolicy(DiscardModel):
         before = calculate_shanten(list(d.hand))
         ranked = []
         for i, a in calls:
+            if d.trace:
+                d.trace.notes[i] = 'Call rules'
             kind = a.tile // 4
             value_pon = a.action_type == T.Pon and kind in values
             after = list(d.hand)
@@ -62,6 +64,11 @@ class CallPolicy(DiscardModel):
                 if any(d.riichi) and distance > 0:
                     continue
                 ranked.append((gain, value_pon, sum(t in (16, 52, 88) for t in meld), -i))
+                if d.trace:
+                    d.trace.metric = 'Shanten gain'
+                    d.trace.detail = 'Compare the best follow-up discard for each eligible call. Ties favor a value pon, then more red fives in the meld.'
+                    d.trace.scores[i] = max(gain, d.trace.scores.get(i, gain))
+                    d.trace.notes[i] = 'Value pon' if value_pon else 'Eligible call'
         return -max(ranked)[-1] if ranked else super().act(d)
 
     def discard_candidates(self, d, candidates):
@@ -69,6 +76,8 @@ class CallPolicy(DiscardModel):
         if self.tanyao and d.own_melds and all(simple(t) for m in d.own_melds for t in m):
             outside = [i for i in candidates if not simple(d.legal[i].tile)]
             if outside and sum(not simple(t) for t in d.hand) == 1:
+                if d.trace:
+                    d.trace.notes.update((i, 'Open tanyao filter') for i in candidates if i not in outside)
                 candidates = outside
         if any(d.riichi) and not d.riichi[d.seat] and calculate_shanten(list(d.hand)) >= 2:
             threats = [
@@ -78,6 +87,8 @@ class CallPolicy(DiscardModel):
                 i for i in candidates if all(d.legal[i].tile // 4 in river for river in threats)
             ]
             if safe:
+                if d.trace:
+                    d.trace.notes.update((i, 'Defense filter') for i in candidates if i not in safe)
                 candidates = safe
         return candidates
 
