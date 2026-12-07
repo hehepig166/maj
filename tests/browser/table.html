@@ -63,12 +63,27 @@ function checkCalls(table, page, width) {
   if (page.querySelector('#call-source .tile')?.title!=='7 circles') throw Error('Missing called tile');
   const board = page.querySelector('#table').getBoundingClientRect();
   const rack = page.querySelector('#player-rack').getBoundingClientRect();
-  const felt = page.querySelector('.felt').getBoundingClientRect();
+  const river = page.querySelector('.r0').getBoundingClientRect();
+  const obstacles = [...page.querySelectorAll('.felt .tile,.seat-meta,#center,#dora-box,#call-source')];
   for (const b of buttons) {
     const r = b.getBoundingClientRect();
-    if (r.left<board.left || r.right>board.right || r.top<felt.bottom-0.5 || r.bottom>rack.top+0.5 || r.height<44) {
-      throw Error('Call option outside its row at '+width+' px');
+    if (r.left<board.left || r.right>board.right || r.top<river.bottom-0.5 || r.bottom>rack.top+0.5 || r.height<44) {
+      throw Error('Call outside the river-to-hand gap at '+width+' px');
     }
+    for (const item of obstacles) {
+      const other = item.getBoundingClientRect();
+      if (Math.min(r.right,other.right)-Math.max(r.left,other.left)>0.75 &&
+          Math.min(r.bottom,other.bottom)-Math.max(r.top,other.top)>0.75) throw Error('Call covers '+(item.title || item.id || item.className)+' at '+width+' px');
+    }
+  }
+  // Each line of buttons, including a short final line, is centered on the table.
+  const lines = new Map();
+  for (const b of buttons) {
+    const r=b.getBoundingClientRect(), y=Math.round(r.top);
+    lines.set(y,[Math.min(lines.get(y)?.[0]??Infinity,r.left),Math.max(lines.get(y)?.[1]??-Infinity,r.right)]);
+  }
+  for (const [left,right] of lines.values()) {
+    if (Math.abs((left+right-board.left-board.right)/2)>1) throw Error('Call buttons are off-center at '+width+' px');
   }
   const chiButton = buttons.find(b=>b.getAttribute('aria-label')===chi.label);
   chiButton.focus();
@@ -113,6 +128,13 @@ async function run() {
     for (const sets of cases) {populate(table,sets); checkGeometry(page,width);}
     checkCalls(table,page,width);
   }
+  for (const [w,h] of [[320,568],[390,667],[667,375],[844,390],[1024,600],[1280,650],[1440,720]]) {
+    frame.style.width=w+'px'; frame.style.height=h+'px';
+    checkCalls(table,page,w);
+    const board=page.querySelector('#table').getBoundingClientRect();
+    if (board.top>1 || board.bottom>h+1) throw Error('Board outside viewport at '+w+' × '+h+': '+board.top+'–'+board.bottom);
+    for (const sets of cases) {populate(table,sets);checkGeometry(page,w);}
+  }
   const redChi = checkCalls(table,page,1280).find(b=>b.getAttribute('aria-label')==='chi 7p 5pr 6p');
   redChi.click();
   if (moves.length!==2 || moves.at(-1).action!==3) throw Error('Red chi submitted the wrong legal index');
@@ -124,7 +146,7 @@ async function run() {
   await new Promise(resolve=>setTimeout(resolve,0));
   table.paint(testState,[],true);
   if (!page.querySelector('#call-tray').hidden || !page.querySelector('#playback-controls button')) throw Error('Playback controls misplaced');
-  result.textContent = 'Passed single-click play, legal call placement and 49 rack layouts.';
+  result.textContent = 'Passed single-click play, centered calls, rack clearances and full-table viewport checks.';
   result.dataset.status = 'passed';
 }
 run().catch(error=>{result.textContent=error.message;result.dataset.status='failed';});

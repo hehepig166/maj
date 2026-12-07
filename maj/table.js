@@ -184,6 +184,22 @@ function decision(s,events,watching) {
     }
   }
 }
+// The in-flow tray reserves room when choices wrap. Lift its buttons into the free
+// space between the rivers and the hand, keeping wide rows clear of the side racks.
+function centerCalls() {
+  const tray = el('call-tray');
+  if (tray.hidden) return;
+  const actions = el('actions').getBoundingClientRect();
+  const rack = el('player-rack').getBoundingClientRect();
+  let riverEnd = document.querySelector('.r0').getBoundingClientRect().bottom;
+  for (const obstacle of document.querySelectorAll('.felt .river,.felt .rail,.felt .seat-meta,#center')) {
+    const box = obstacle.getBoundingClientRect();
+    if (box.left < actions.right && box.right > actions.left) riverEnd = Math.max(riverEnd,box.bottom);
+  }
+  const top = Math.max(riverEnd + 4,(riverEnd + rack.top - actions.height)/2);
+  tray.style.setProperty('--call-offset',Math.min(0,top - tray.getBoundingClientRect().top)+'px');
+}
+new ResizeObserver(centerCalls).observe(el('table'));
 function paint(s,events,watching) {
   playing = watching;
   document.getElementById('policy').textContent = s.policy;
@@ -194,6 +210,7 @@ function paint(s,events,watching) {
   drawBoard(s,events,watching);
   el('decision').hidden = s.done; el('final').hidden = !s.done;
   decision(s,events,watching);
+  centerCalls();
   el('history').replaceChildren();
   for (const a of events.slice(-5).reverse()) row(el('history'),moveText(a),a.tile?pretty(a.tile):'');
   if (!events.length) add(el('history'),'small','No discards yet.');
