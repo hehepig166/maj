@@ -1,0 +1,51 @@
+import json
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPConnection
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+class PlayServerTests(unittest.TestCase):
+    def test_idle_connection_and_simultaneous_moves(self):
+        with tempfile.TemporaryDirectory() as directory:
+            save = Path(directory) / 'table.json'
+            with subprocess.Popen(
+                [sys.executable, '-m', 'scripts.play', '--port', '0', '--save', str(save)],
+                stdout=subprocess.PIPE, text=True,
+            ) as server:
+                try:
+                    url = urlsplit(server.stdout.readline().strip())
+                    self.assertIsNotNone(url.port)
+
+                    def request(path, data=None):
+                        conn = HTTPConnection(url.hostname, url.port, timeout=5)
+                        try:
+                            if data is None:
+                                conn.request('GET', path)
+                            else:
+                                conn.request('POST', path, json.dumps(data),
+                                             {'Content-Type': 'application/json'})
+                            response = conn.getresponse()
+                            return response.status, response.read()
+                        finally:
+                            conn.close()
+
+                    # Browsers may preconnect and then leave the socket idle.
+                    with socket.create_connection((url.hostname, url.port), timeout=5):
+                        self.assertEqual(request('/')[0], 200)
+                        status, body = request('/state')
+                        self.assertEqual(status, 200)
+                        state = json.loads(body)
+                        move = dict(id=state['id'], revision=state['revision'], action=0)
+                        with ThreadPoolExecutor(max_workers=2) as pool:
+                            results = list(pool.map(lambda _: request('/move', move), range(2)))
+                        self.assertEqual(sorted(status for status, _ in results), [200, 409])
+                        self.assertEqual(json.loads(request('/state')[1])['revision'], 1)
+                        self.assertEqual(json.loads(save.read_text())['picks'], [0])
+                finally:
+                    server.terminate()

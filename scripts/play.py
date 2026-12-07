@@ -3,9 +3,10 @@
 import argparse
 import json
 import secrets
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
+from threading import Lock
 import webbrowser
 
 from maj.call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
@@ -28,6 +29,7 @@ def main():
     table = (
         Table.load(args.save) if args.save.exists() else Table(secrets.randbits(64), args.policy)
     )
+    table_lock = Lock()
     package = files('maj')
     assets = {
         '/': ('table.html', 'text/html; charset=utf-8'),
@@ -36,6 +38,20 @@ def main():
         '/tiles.png': ('assets/tiles.png', 'image/png'),
         '/tile-art.txt': ('assets/tile-art.txt', 'text/plain; charset=utf-8'),
     }
+
+    def apply_move(path, data):
+        nonlocal table
+        if data['id'] != table.id or data['revision'] != len(table.picks):
+            return 409, {'error': 'The table has moved. Refresh to resume.'}
+        ai_frames = []
+        if path == '/new':
+            if not table.game.done():
+                raise ValueError('Finish the current match first.')
+            table = Table(secrets.randbits(64), args.policy)
+        else:
+            table.choose(data['action'], ai_frames=ai_frames)
+        table.save(args.save)
+        return 200, {**table.state(), 'ai_frames': ai_frames}
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, code, body, content='application/json'):
@@ -52,18 +68,19 @@ def main():
                 filename, mime = assets[self.path]
                 self.reply(200, package.joinpath(filename).read_bytes(), mime)
             elif self.path == '/replay':
-                if not table.game.done():
+                with table_lock:
+                    replay = table.finished_replay() if table.game.done() else None
+                if replay is None:
                     return self.reply(409, {'error': 'Finish the match to open its replay.'})
-                self.reply(
-                    200, replay_html(table.finished_replay()).encode(), 'text/html; charset=utf-8'
-                )
+                self.reply(200, replay_html(replay).encode(), 'text/html; charset=utf-8')
             elif self.path == '/state':
-                self.reply(200, table.state())
+                with table_lock:
+                    state = table.state()
+                self.reply(200, state)
             else:
                 self.reply(404, {})
 
         def do_POST(self):
-            nonlocal table
             if (
                 self.headers.get('Origin', address) != address
                 or self.headers.get('Host') != address[7:]
@@ -79,24 +96,16 @@ def main():
                 if not 0 < size < 1024:
                     raise ValueError('Invalid move request.')
                 data = json.loads(self.rfile.read(size))
-                if data['id'] != table.id or data['revision'] != len(table.picks):
-                    return self.reply(409, {'error': 'The table has moved. Refresh to resume.'})
-                ai_frames = []
-                if self.path == '/new':
-                    if not table.game.done():
-                        raise ValueError('Finish the current match first.')
-                    table = Table(secrets.randbits(64), args.policy)
-                else:
-                    table.choose(data['action'], ai_frames=ai_frames)
+                with table_lock:
+                    status, result = apply_move(self.path, data)
             except (KeyError, ValueError, TypeError) as exc:
                 return self.reply(400, {'error': str(exc)})
-            table.save(args.save)
-            self.reply(200, {**table.state(), 'ai_frames': ai_frames})
+            self.reply(status, result)
 
         def log_message(self, fmt, *values):
             pass
 
-    with HTTPServer(('127.0.0.1', args.port), Handler) as server:
+    with ThreadingHTTPServer(('127.0.0.1', args.port), Handler) as server:
         address = f'http://127.0.0.1:{server.server_port}'
         table.save(args.save)
         print(address, flush=True)
