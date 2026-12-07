@@ -4,6 +4,7 @@ import json
 import math
 from riichienv import ActionType as T, calculate_shanten
 from .call_policy import CallPolicy, POLICIES, hand_v1
+from .ron_risk import trained_predictor
 from .hand_value import declaration_pending, value_options
 from .efficiency import FEATURES, discard_options, softmax
 
@@ -15,7 +16,8 @@ CONTEXT_FEATURES = (*FULL_FEATURES, 'outside_incumbent_candidates', 'loss_beyond
 
 VALUE_FEATURES = (*CONTEXT_FEATURES, 'discard_flexibility_cost', 'conditional_win_value')
 COMMITMENT_FEATURES = (*VALUE_FEATURES, 'late_furiten_declaration')
-FEATURE_SETS = (FULL_FEATURES, CONTEXT_FEATURES, VALUE_FEATURES, COMMITMENT_FEATURES)
+RON_FEATURES = (*VALUE_FEATURES, 'immediate_ron_probability', 'ron_probability_far_from_tenpai')
+FEATURE_SETS = (FULL_FEATURES, CONTEXT_FEATURES, VALUE_FEATURES, COMMITMENT_FEATURES, RON_FEATURES)
 
 SHANTEN_LOSS = FULL_FEATURES.index('shanten_loss')
 FURITEN = FULL_FEATURES.index('furiten_tenpai')
@@ -23,7 +25,7 @@ DECLARE_RIICHI = FULL_FEATURES.index('declare_riichi')
 
 
 class FullDiscard(CallPolicy):
-    def __init__(self, weights, temperature, base, rng=None, monitor=None):
+    def __init__(self, weights, temperature, base, rng=None, monitor=None, *, ron_model=None):
         super().__init__(base.weights, base.tanyao, base.value_gain)
         if len(weights) not in tuple(map(len, FEATURE_SETS)) or not all(map(math.isfinite, weights)):
             raise ValueError('invalid full-discard weights')
@@ -34,6 +36,9 @@ class FullDiscard(CallPolicy):
         self.rng = rng
         self.gradient = [0.] * len(weights)
         self.monitor = monitor
+        self.ron_model = ron_model
+        if len(weights) == len(RON_FEATURES) and ron_model is None:
+            raise ValueError('ron-risk policy requires a fitted predictor')
 
     @classmethod
     def load(cls, filename):
@@ -41,7 +46,8 @@ class FullDiscard(CallPolicy):
         if (data['version'] != 1 or tuple(data['features']) not in FEATURE_SETS
                 or len(data['features']) != len(data['weights'])):
             raise ValueError('incompatible full-discard checkpoint')
-        return cls(data['weights'], data['temperature'], hand_v1())
+        predictor = trained_predictor(data['ron_model']) if tuple(data['features']) == RON_FEATURES else None
+        return cls(data['weights'], data['temperature'], hand_v1(), ron_model=predictor)
 
     def with_context(self, d, candidates, options):
         # The incumbent's yaku/defense filter supplies a finite feature. Keep
@@ -56,7 +62,22 @@ class FullDiscard(CallPolicy):
         return [(i, (*f, float(i not in eligible), max(0, f[SHANTEN_LOSS]-base_loss),
                      float(good_tenpai and f[SHANTEN_LOSS] > 0)), tie) for i, f, tie in options]
 
-    def add_value(self, d, options, *, riichi, declaring, annotate=False):
+    def ron_inputs(self, d, options):
+        kinds = {d.legal[i].tile // 4 for i, _, _ in options}
+        chances = self.ron_model.predict(d, kinds)
+        best = next(i for i, f, _ in options if f[SHANTEN_LOSS] == 0)
+        hand = list(d.hand)
+        hand.remove(d.legal[best].tile)
+        far = calculate_shanten(hand) >= 2
+        result = {}
+        for i, _, _ in options:
+            p = chances[d.legal[i].tile // 4]
+            result[i] = (p, p if far else 0.)
+            if d.trace:
+                d.trace.ron_risk[i] = p
+        return result
+
+    def add_value(self, d, options, *, riichi, declaring, annotate=False, ron=None):
         shape, value = self.weights[len(CONTEXT_FEATURES):len(VALUE_FEATURES)]
         options = value_options(d, options, SHANTEN_LOSS, riichi=riichi,
                                 use_shape=bool(shape) or self.rng is not None,
@@ -64,28 +85,37 @@ class FullDiscard(CallPolicy):
         if len(self.weights) == len(COMMITMENT_FEATURES):
             cost = (.5 + .5 * min(1., len(d.discards[d.seat]) / 18)) if declaring else 0.
             options = [(i, (*features, cost * features[FURITEN]), tie) for i, features, tie in options]
+        if ron is not None:
+            options = [(i, (*features, *ron[i]), tie) for i, features, tie in options]
         return options
 
     def act(self, d):
         candidates = [i for i, a in enumerate(d.legal) if a.action_type == T.Discard]
-        if not candidates or any(a.action_type in (T.Ron, T.Tsumo) for a in d.legal):
+        if not candidates:
+            return super().act(d)
+        if any(a.action_type in (T.Ron, T.Tsumo) for a in d.legal):
+            if d.trace and self.ron_model is not None:
+                kinds = {d.legal[i].tile // 4 for i in candidates}
+                risk = self.ron_model.predict(d, kinds)
+                d.trace.ron_risk.update((i, risk[d.legal[i].tile // 4]) for i in candidates)
             return super().act(d)
         options = discard_options(d, candidates, allow_retreat=True)
         if len(self.weights) >= len(CONTEXT_FEATURES):
             options = self.with_context(d, candidates, options)
         context_options = options
+        ron = self.ron_inputs(d, options) if self.ron_model is not None else None
         def score(features):
             return sum(w * x for w, x in zip(self.weights, features))
         if len(self.weights) >= len(VALUE_FEATURES):
             pending = declaration_pending(d)
             options = self.add_value(d, options, riichi=pending, declaring=pending and not d.riichi[d.seat],
-                                     annotate=True)
+                                     annotate=True, ron=ron)
         scores = [score(features) for _, features, _ in options]
         riichi = next((i for i, a in enumerate(d.legal) if a.action_type == T.Riichi), None)
         if riichi is not None:
             continuations = [o for o in context_options if o[1][SHANTEN_LOSS] == 0]
             if len(self.weights) >= len(VALUE_FEATURES):
-                continuations = self.add_value(d, continuations, riichi=True, declaring=True)
+                continuations = self.add_value(d, continuations, riichi=True, declaring=True, ron=ron)
             _, features, tie = max(continuations, key=lambda o: (score(o[1]), o[2]))
             declaration = list(features)
             declaration[DECLARE_RIICHI] = 1.

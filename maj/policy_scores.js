@@ -21,7 +21,7 @@ function renderPolicyScores(container, decision, chosenLabel) {
   decision.options.forEach((label,i) => {
     const value = analysis?.values[i] ?? null;
     const key = JSON.stringify([label,value]);
-    const row = groups.get(key) ?? {label,value,note:analysis?.notes[i],chosen:false,pick:false,weight:0};
+    const row = groups.get(key) ?? {label,value,note:analysis?.notes[i],risk:analysis?.ron_risk?.[i],chosen:false,pick:false,weight:0};
     row.weight += analysis?.probabilities?.[i] ?? 0;
     row.chosen ||= i === decision.chosen;
     row.pick ||= i === analysis?.recommendation;
@@ -61,6 +61,7 @@ function renderPolicyScores(container, decision, chosenLabel) {
     const number = append(line,'span','policy-number',formatPolicyShare(total ? r.weight/total : 0));
     if (r.value !== null) number.title = analysis.metric+' '+r.value;
     const reasons = r.note ? [r.note] : [];
+    if (Number.isFinite(r.risk)) reasons.unshift('Deal-in risk '+formatPolicyShare(r.risk));
     if (analysis?.share_source === 'heuristic' && r.value !== null &&
         (analysis.metric !== 'Shanten gain' || !r.note)) {
       reasons.push(analysis.metric+' '+Number(r.value.toFixed(2)));

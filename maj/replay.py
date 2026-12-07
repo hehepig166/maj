@@ -64,6 +64,9 @@ def policy_decision(d, chosen, *, conceal_alternatives=False):
     result = dict(seat=d.seat, options=labels, chosen=chosen)
     if trace.metric or trace.detail:
         result['analysis'] = dict(metric=trace.metric, detail=trace.detail, values=values, notes=notes)
+        if trace.ron_risk:
+            result['analysis']['ron_risk'] = [trace.ron_risk.get(trace.equivalent.get(i, i))
+                                              for i in range(len(labels))]
         if trace.temperature is not None:
             result['analysis']['temperature'] = trace.temperature
             result['analysis']['probabilities'] = [trace.probabilities.get(i, 0.) for i in range(len(labels))]

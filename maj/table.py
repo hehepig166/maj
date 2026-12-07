@@ -8,7 +8,7 @@ from riichienv import ActionType as T
 from riichienv.convert import tid_to_mjai
 
 from .call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
-from .environment import engine, observe
+from .environment import DiscardHistory, engine, observe
 from .replay import action_label, policy_decision, public_policy_decision
 
 
@@ -22,6 +22,7 @@ class Table:
         self.picks = []
         self.acknowledged = 0
         self.review = None
+        self.discard_history = DiscardHistory()
         self.game = engine(seed)
         self.pending = self.game.reset(seed=seed)
         self._set_policy(policy)
@@ -56,7 +57,7 @@ class Table:
             log_start = len(self.game.mjai_log)
             recorded = self.choices.setdefault(log_start - 1, [])
             for seat, raw in self.pending.items():
-                d = observe(raw, trace=True)
+                d = observe(raw, trace=True, history=self.discard_history)
                 if seat == 0:
                     d.trace.recommendation = self.advisor.act(d)
                     i = human
@@ -73,6 +74,7 @@ class Table:
             ):
                 ai_frames.append(self.state(watching=True))
             winning_moves = {s: m for s, m in moves.items() if m.action_type in (T.Ron, T.Tsumo)}
+            self.discard_history.record(self.pending, moves)
             if winning_moves:
                 self._step_with_win(moves, winning_moves)
             else:
@@ -275,7 +277,7 @@ class Table:
             )
             return state
         raw = self.pending[0]
-        d = observe(raw, trace=True)
+        d = observe(raw, trace=True, history=self.discard_history)
         state['hint'] = policy_decision(d, self.advisor.act(d))
 
         def tile(t):

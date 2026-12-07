@@ -113,3 +113,20 @@ To reproduce the two seeded direct searches, run `python -m scripts.fit_hand_val
 The optional **value-calls** model uses value-context discards and compares the legal follow-up discards for otherwise tied chi shapes. Run `python -m scripts.compare_chi data/rollouts/chi-comparison` to reproduce the paired evaluation.
 
 Choose **value-defensive** in **Opponent model** for the more cautious version of value-calls. Its fitting objective charges an extra 25% on points paid when dealing into ron. The live policy increases its discard danger weights against declared riichi. Run `python -m scripts.fit_deal_in_penalty data/rollouts/deal-in-penalty` to reproduce selection and compare deal-ins, wins and placement on held-out walls.
+
+### Per-tile deal-in probabilities
+
+Select **ron-risk** in **Opponent model** and expand **AI policy scores**. Each legal discard has a **Deal-in risk** estimate for at least one immediate legal ron. The percentage next to the bar is the policy's preference for playing that action. Red and ordinary copies share the same chance of dealing in. Their discard scores can differ because retaining a red five changes the value of your hand. The offline replay uses the same display. In live play, revealing opponents' alternative tiles also reveals their discard analysis.
+
+The auxiliary predictor uses your hand, visible tiles, public meld counts, rivers and accepted riichi declarations. It estimates risk separately for each opponent, sets known-safe tiles to zero against that seat and combines the three estimates. The decision model combines this probability with its existing features for shanten, improving draws, hand value and defense. The target is immediate ron eligibility. No predicted payment is included in this probability.
+
+Train and evaluate on CPU with the locked environment. Use empty output directories. The scripts compare all distinct legal candidate tile kinds at sampled turns against legal ron responses on copies of the simulator. They reserve separate groups of entire matches for fitting, calibration, model selection and evaluation. Starting wall seeds are 1,024 apart because a hanchan can consume multiple consecutive wall seeds. The silent mix also includes opponents who decline an optional riichi.
+
+```sh
+python -m scripts.train_ron_predictor data/rollouts/ron-original
+python -m scripts.fit_ron_policy data/rollouts/ron-policy
+python -m scripts.train_ron_predictor data/rollouts/ron-mixed --silent-mix
+python -m scripts.fit_ron_policy data/rollouts/ron-transfer --compare-silent data/rollouts/ron-policy/policy.json
+```
+
+The policy tests load the corresponding frozen predictor files from `data/policies/`. The two prediction runs write a reproducible `predictor.json` and a `summary.json` each. The mixed run evaluates the previous predictor on identical positions. The transfer run holds the discard weights fixed and swaps the predictor across two lineups. The reported probabilities describe these simulated opponents. Human-game calibration is still unmeasured.

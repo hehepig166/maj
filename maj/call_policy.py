@@ -184,5 +184,6 @@ MATCH_POLICIES = {
     'retreat-context': partial(full_discard, 'retreat_context.json'),
     'value-context': partial(full_discard, 'value_context.json'), 'value-calls': value_calls,
     'value-defensive': partial(value_calls, 'value_defensive.json'),
+    'ron-risk': partial(value_calls, 'ron_risk.json'),
 }
 DEFAULT_OPPONENT = 'value-context'

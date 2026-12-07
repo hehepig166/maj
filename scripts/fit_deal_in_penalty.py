@@ -80,11 +80,11 @@ def select(dev, score):
     return min(challengers, key=lambda m: (dev[m]['deal_in_rate'], -dev[m][score], m))
 
 
-def paired(rows, value, key, numerator, *, per_hand=False):
+def paired(rows, value, key, numerator, *, per_hand=False, reference=1., critical=1.96462):
     # Linearized ratio residuals preserve the per-hand denominator of each policy.
     influence = []
     means = []
-    for multiplier in (1., value):
+    for multiplier in (reference, value):
         totals = [sum(g[numerator] for g in r['cells'][str(multiplier)]) for r in rows]
         sizes = [sum(g['hands'] if per_hand else 1 for g in r['cells'][str(multiplier)]) for r in rows]
         avg = sum(totals)/sum(sizes)
@@ -92,7 +92,7 @@ def paired(rows, value, key, numerator, *, per_hand=False):
         denominator = mean(sizes)
         influence.append([(n-avg*d)/denominator for n,d in zip(totals,sizes)])
     gap = means[1] - means[0]
-    half = 1.96462 * stdev(b-a for a,b in zip(*influence))/sqrt(len(rows))  # t(511)
+    half = critical * stdev(b-a for a,b in zip(*influence))/sqrt(len(rows))
     return key, dict(delta=gap, ci95=[gap-half, gap+half])
 
 
