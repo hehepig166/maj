@@ -1,11 +1,11 @@
 import unittest
 from riichienv import Action, ActionType as T, parse_hand
 from maj.call_policy import CallPolicy, champion, MATCH_POLICIES
-from maj.environment import engine, observe, run_match
+from maj.environment import PolicyTrace, engine, observe, run_match
+from maj.replay import policy_decision, public_policy_decision
 from maj.agents import Shanten
 from maj.efficiency import INITIAL
 from dataclasses import replace
-from types import SimpleNamespace
 
 
 class CallTests(unittest.TestCase):
@@ -19,8 +19,7 @@ class CallTests(unittest.TestCase):
             seat=0,
             dealer=0,
             legal=(
-                SimpleNamespace(action_type=T.Pon, tile=called, consume_tiles=pair),
-                SimpleNamespace(action_type=T.Pass),
+                Action(T.Pon, called, pair), Action(T.Pass),
             ),
         )
 
@@ -48,3 +47,46 @@ class CallTests(unittest.TestCase):
         self.assertEqual(MATCH_POLICIES['value-context']().act(d), 0)
         self.assertEqual(MATCH_POLICIES['value-calls']().act(d), 1)
         self.assertGreater(d.trace.scores[1], d.trace.scores[0])
+        trace = policy_decision(d, 1)['analysis']
+        self.assertEqual(trace['share_source'], 'heuristic')
+        self.assertTrue(0 < trace['probabilities'][0] < trace['probabilities'][1])
+        self.assertEqual(trace['probabilities'][2], 0.)
+        self.assertAlmostEqual(sum(trace['probabilities']), 1.)
+
+    def test_rejected_pon_displays_rule_pass_even_if_the_human_calls(self):
+        d = replace(self.offer('1234m456p789s133z', 29), trace=PolicyTrace())
+        d.trace.recommendation = MATCH_POLICIES['value-defensive']().act(d)
+        self.assertEqual(d.trace.recommendation, 1)
+        decision = policy_decision(d, 0)
+        analysis = decision['analysis']
+        self.assertEqual(analysis['share_source'], 'rule')
+        self.assertEqual(analysis['probabilities'], [0., 1.])
+        self.assertIn('yaku', analysis['notes'][0])
+        self.assertIn('shanten gain', analysis['notes'][0])
+        public = public_policy_decision(decision)
+        self.assertEqual(public['analysis']['probabilities'], [0., 1.])
+        self.assertFalse(any(public['analysis']['notes']))
+
+    def test_accepted_pon_uses_one_mass_for_equivalent_copies(self):
+        d = self.offer('1234m456p789s155z', 31)
+        pon, skip = d.legal
+        d = replace(d, legal=(pon, pon, skip), trace=PolicyTrace())
+        pick = MATCH_POLICIES['value-defensive']().act(d)
+        decision = policy_decision(d, pick)
+        self.assertEqual(pick, 0)
+        self.assertEqual(decision['analysis']['share_source'], 'heuristic')
+        self.assertEqual(decision['analysis']['probabilities'], [1., 0., 0.])
+        self.assertEqual(public_policy_decision(decision)['analysis']['probabilities'], [1., 0.])
+
+    def test_kan_pass_and_priority_ron_get_rule_shares(self):
+        d = self.offer('1234m456p789s155z', 31)
+        tile = d.legal[0].tile
+        kan = Action(T.Daiminkan, tile, [124,125,127])
+        for actions, expected in (((kan, Action(T.Pass)), 1),
+                                  ((kan, Action(T.Ron, tile), Action(T.Pass)), 1)):
+            choice = replace(d, legal=actions, trace=PolicyTrace())
+            pick = MATCH_POLICIES['value-defensive']().act(choice)
+            masses = policy_decision(choice, pick)['analysis']['probabilities']
+            self.assertEqual(pick, expected)
+            self.assertEqual(masses[pick], 1.)
+            self.assertEqual(sum(masses), 1.)

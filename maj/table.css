@@ -58,3 +58,6 @@ details>summary{cursor:pointer;font-weight:620}#history,#results{margin-top:5px}
  #decision h2{font-size:20px}#focus{margin:4px 0;min-height:33px;--w:22px}}
 @media(max-width:540px){.workspace{gap:8px}.panel{padding:9px}.control{min-height:37px}}
 @media(prefers-reduced-motion:reduce){#table *,#table *::after{transition:none!important;animation:none!important}}
+
+.call-share{display:none;font-variant-numeric:tabular-nums;font-weight:650}
+.workspace:has(#policy-panel[open]) .call-share{display:inline}

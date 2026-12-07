@@ -1,6 +1,7 @@
 """Record an offline hanchan and export a portable HTML replay."""
 import gzip
 import json
+import math
 import re
 from collections.abc import Sequence
 from importlib.resources import files
@@ -25,6 +26,27 @@ def action_label(decision, action):
     return ' '.join([label, *([event['pai']] if 'pai' in event else []), *event.get('consumed', [])])
 
 
+MELDS = {ActionType.Chi, ActionType.Pon, ActionType.Daiminkan, ActionType.Ankan, ActionType.Kakan}
+
+
+def meld_shares(labels, values, pick, metric):
+    """Give each distinct scored call one share. A rule-only decision takes its AI pick."""
+    masses = [0.] * len(labels)
+    representatives = {}
+    for i, (label, value) in enumerate(zip(labels, values)):
+        if value is not None:
+            representatives.setdefault((label, value), i)
+    if not representatives:
+        masses[pick] = 1.
+        return 'rule', masses
+    direction = -1 if metric == 'Shanten' else 1
+    peak = max(direction * v for _, v in representatives)
+    for (_, value), i in representatives.items():
+        masses[i] = math.exp(direction * value - peak)
+    total = sum(masses)
+    return 'heuristic', [m / total for m in masses]
+
+
 def policy_decision(d, chosen, *, conceal_alternatives=False):
     """Preserve raw policy values aligned with the engine's legal actions."""
     trace = d.trace
@@ -35,6 +57,8 @@ def policy_decision(d, chosen, *, conceal_alternatives=False):
         note = trace.notes.get(rep, '')
         if rep != i and rep in trace.scores:
             note = 'Equivalent copy'
+        if not note and action.action_type in MELDS and values[-1] is None:
+            note = 'No numerical meld score from this policy'
         notes.append(note)
         labels.append(action_label(d, action))
     result = dict(seat=d.seat, options=labels, chosen=chosen)
@@ -43,6 +67,10 @@ def policy_decision(d, chosen, *, conceal_alternatives=False):
         if trace.temperature is not None:
             result['analysis']['temperature'] = trace.temperature
             result['analysis']['probabilities'] = [trace.probabilities.get(i, 0.) for i in range(len(labels))]
+        elif any(a.action_type in MELDS for a in d.legal):
+            pick = chosen if trace.recommendation is None else trace.recommendation
+            source, shares = meld_shares(labels, values, pick, trace.metric)
+            result['analysis'].update(share_source=source, probabilities=shares)
         if trace.recommendation is not None:
             result['analysis']['recommendation'] = trace.recommendation
     return public_policy_decision(result) if conceal_alternatives else result
@@ -69,8 +97,10 @@ def public_policy_decision(decision):
         public['analysis'] = dict(metric=analysis['metric'], detail=analysis['detail'],
                                   values=[m[1] for m in order], notes=[''] * len(order))
         if 'probabilities' in analysis:
-            public['analysis'].update(temperature=analysis['temperature'],
-                                      probabilities=[probability[m] for m in order])
+            public['analysis']['probabilities'] = [probability[m] for m in order]
+            for key in ('temperature', 'share_source'):
+                if key in analysis:
+                    public['analysis'][key] = analysis[key]
     return public
 
 

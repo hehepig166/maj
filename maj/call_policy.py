@@ -43,8 +43,6 @@ class CallPolicy(DiscardModel):
             unseen = unseen_counts(d)
             bonuses = [dora_kind(t) for t in d.indicators]
         for i, a in calls:
-            if d.trace:
-                d.trace.notes[i] = 'Call rules'
             kind = a.tile // 4
             value_pon = a.action_type == T.Pon and kind in values
             after = list(d.hand)
@@ -52,7 +50,7 @@ class CallPolicy(DiscardModel):
                 after.remove(tile)
             meld = [a.tile, *a.consume_tiles]
             can_tanyao = self.tanyao and all(simple(t) for m in (*d.own_melds, meld) for t in m)
-            if not (value_pon or secured or can_tanyao):
+            if not (value_pon or secured or can_tanyao or d.trace):
                 continue
             forbidden = {kind}
             if a.action_type == T.Chi:
@@ -61,15 +59,24 @@ class CallPolicy(DiscardModel):
                     forbidden.add(hi + 1)
                 if kind == hi and lo % 9 > 0:
                     forbidden.add(lo - 1)
+            best_gain = yaku_gain = None
+            minimum_gain = self.value_gain if value_pon else 1
             for j, tile in enumerate(after):
                 if tile // 4 in forbidden:
                     continue
                 hand = after[:j] + after[j + 1 :]
-                if not (value_pon or secured or all(simple(t) for t in hand)):
+                has_yaku_route = value_pon or secured or (can_tanyao and all(simple(t) for t in hand))
+                if not has_yaku_route and not d.trace:
                     continue
                 distance = calculate_shanten(hand)
                 gain = before - distance
-                if gain < (self.value_gain if value_pon else 1):
+                if d.trace:
+                    best_gain = gain if best_gain is None else max(best_gain, gain)
+                if not has_yaku_route:
+                    continue
+                if d.trace:
+                    yaku_gain = gain if yaku_gain is None else max(yaku_gain, gain)
+                if gain < minimum_gain:
                     continue
                 if any(d.riichi) and distance > 0:
                     continue
@@ -84,7 +91,20 @@ class CallPolicy(DiscardModel):
                     d.trace.metric = 'Shanten gain'
                     d.trace.detail = 'Compare the best follow-up discard for each eligible call. Ties favor a value pon, then more red fives in the meld.'
                     d.trace.scores[i] = max(gain, d.trace.scores.get(i, gain))
-                    d.trace.notes[i] = 'Value pon' if value_pon else 'Eligible call'
+            if d.trace:
+                if i in d.trace.scores:
+                    reason = 'Value pon' if value_pon else 'Eligible call'
+                    gain = d.trace.scores[i]
+                elif yaku_gain is None:
+                    reason = 'No open yaku route recognized by this policy'
+                    gain = best_gain
+                elif yaku_gain < minimum_gain:
+                    reason = f'Requires a shanten gain of {minimum_gain}'
+                    gain = yaku_gain
+                else:
+                    reason = 'Against riichi this call must reach tenpai'
+                    gain = yaku_gain
+                d.trace.notes[i] = f'{reason} · shanten gain {gain:+d}' if gain is not None else reason
         if compare and ranked and d.trace:
             priority = max(row[:3] for row in ranked)
             finalists = {}
@@ -95,6 +115,8 @@ class CallPolicy(DiscardModel):
             if len(finalists) > 1:
                 d.trace.metric = 'Chi continuation score'
                 d.trace.detail = 'For calls tied on shanten gain, value pon and red tiles, compare the improving draws and dora cost of the next legal discard.'
+                for i in d.trace.scores.keys() - finalists.keys():
+                    d.trace.notes[i] += ' · lower call priority'
                 d.trace.scores = finalists
         return -max(ranked)[-1] if ranked else super().act(d)
 

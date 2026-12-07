@@ -201,19 +201,24 @@ function decision(s,events,watching) {
   }
   // Several legal indices may represent the same call using identical physical copies.
   const choices = new Map();
+  const hasMeld = s.actions.some(a=>['chi','pon','daiminkan','ankan','kakan'].includes(a.kind));
+  const shares = hasMeld && s.hint?.analysis?.probabilities;
   s.actions.forEach((action,index) => {
-    if (action.hand === null && !choices.has(action.label)) choices.set(action.label,{action,index});
+    if (action.hand !== null) return;
+    if (!choices.has(action.label)) choices.set(action.label,{action,index,share:0});
+    if (shares) choices.get(action.label).share += (shares[index] ?? 0);
   });
   if (!choices.size) return;
   el('call-tray').hidden = false;
   const ordered = [...choices.values()].sort((x,y) => Number(x.action.kind==='pass')-Number(y.action.kind==='pass'));
-  for (const {action:a,index} of ordered) {
+  for (const {action:a,index,share} of ordered) {
     const title = ({pass:'Pass',pon:'Pon',chi:'Chi',daiminkan:'Open kan',ankan:'Closed kan',
       kakan:'Added kan',riichi:'Riichi',ron:'Ron',tsumo:'Tsumo',kyushukyuhai:'Abortive draw'})[a.kind] || a.label;
     const b = button(el('actions'),title,()=>post('/move',{action:index}),a.kind==='ron'||a.kind==='tsumo');
     b.classList.toggle('pass',a.kind==='pass');
     b.setAttribute('aria-label',a.label);
     for (const t of a.tiles) tile(b,t);
+    if (shares) add(b,'small',formatPolicyShare(share),'call-share');
     if (['chi','pon','daiminkan','ankan'].includes(a.kind)) {
       b.onmouseenter = b.onfocus = () => highlightTiles(s.hand,a.tiles);
       b.onmouseleave = b.onblur = () => highlightTiles(s.hand,[]);
@@ -302,7 +307,10 @@ function refreshPolicyPanel() {
   if (el('policy-panel').open && displayedState) showPolicy(displayedState);
   else policyRequest++;
 }
-el('policy-panel').ontoggle = refreshPolicyPanel;
+el('policy-panel').ontoggle = () => {
+  refreshPolicyPanel();
+  placeCalls();
+};
 el('study-tiles').onchange = refreshPolicyPanel;
 function paint(s,events,watching) {
   playing = watching;
