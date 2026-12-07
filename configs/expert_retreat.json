@@ -1,0 +1,31 @@
+{
+  "targets": [
+    2.0
+  ],
+  "episodes": 1024,
+  "batch": 32,
+  "checkpoints": [
+    0,
+    256,
+    1024
+  ],
+  "train_seed": 130000,
+  "development_seed": 132000,
+  "development_blocks": 64,
+  "confirmation_seed": 133000,
+  "confirmation_blocks": 256,
+  "learning_rate": 0.005,
+  "temperature_gain": 0.4,
+  "initial_temperature": 0.45,
+  "temperature_bounds": [
+    0.05,
+    2.0
+  ],
+  "extra_initial_weights": [
+    -3.8,
+    -0.8,
+    -1.1,
+    -2.0,
+    1.0
+  ]
+}

@@ -142,6 +142,10 @@ async function run() {
     table.paint({...testState,hint:sample},[],false);
     if (displayed()!==expected) throw Error('Score normalization failed for '+expected);
   }
+  const recorded = {...hint,options:['A','A','B','C'],analysis:{metric:'Policy score',detail:'Checkpoint',
+    values:[0,0,0,-1],probabilities:[.5,.25,.25,0],temperature:.12,notes:[]}};
+  table.paint({...testState,hint:recorded},[],false);
+  if (displayed()!=='75%,25%,0%' || !panel.textContent.includes('T 0.12')) throw Error('Training mass was recomputed or copies were counted twice');
   panel.open=false;
   const suitedTiles = ['3p','1m','7s','5pr','5mr','5sr'];
   const hand = testState.hand.map((t,i)=>({...t,tile:suitedTiles[i] ?? t.tile}));

@@ -40,6 +40,9 @@ def policy_decision(d, chosen, *, conceal_alternatives=False):
     result = dict(seat=d.seat, options=labels, chosen=chosen)
     if trace.metric or trace.detail:
         result['analysis'] = dict(metric=trace.metric, detail=trace.detail, values=values, notes=notes)
+        if trace.temperature is not None:
+            result['analysis']['temperature'] = trace.temperature
+            result['analysis']['probabilities'] = [trace.probabilities.get(i, 0.) for i in range(len(labels))]
         if trace.recommendation is not None:
             result['analysis']['recommendation'] = trace.recommendation
     return public_policy_decision(result) if conceal_alternatives else result
@@ -52,15 +55,22 @@ def public_policy_decision(decision):
     analysis = decision.get('analysis')
     # Match the grouping in the score panel before anonymizing the labels.
     moves = list(zip(options, analysis['values'] if analysis else [None] * len(options)))
-    alternatives = set(moves) - {moves[chosen]}
-    # Order by score so anonymous labels reveal no hand ordering.
-    remaining = sorted((value for _, value in alternatives if value is not None), reverse=True)
-    values = [moves[chosen][1], *remaining, *([None] * (len(alternatives) - len(remaining)))]
+    probability = dict.fromkeys(moves, 0.)
+    if analysis and 'probabilities' in analysis:
+        for move, mass in zip(moves, analysis['probabilities']):
+            probability[move] += mass
+    played = moves[chosen]
+    others = [move for move in probability if move != played]
+    others.sort(key=lambda m: (m[1] is not None, m[1], probability[m]), reverse=True)
+    order = [played, *others]
     public = dict(seat=decision['seat'], chosen=0,
-                  options=[options[chosen], *(f'Alternative {i}' for i in range(1, len(values)))])
+                  options=[options[chosen], *(f'Alternative {i}' for i in range(1, len(order)))])
     if analysis:
         public['analysis'] = dict(metric=analysis['metric'], detail=analysis['detail'],
-                                  values=values, notes=[''] * len(values))
+                                  values=[m[1] for m in order], notes=[''] * len(order))
+        if 'probabilities' in analysis:
+            public['analysis'].update(temperature=analysis['temperature'],
+                                      probabilities=[probability[m] for m in order])
     return public
 
 

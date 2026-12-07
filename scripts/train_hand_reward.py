@@ -15,12 +15,9 @@ from scripts.train_calls import metrics
 from scripts.train_discard import evaluate, save
 
 
-class TrainingSeat(CallPolicy):
-    temperature = 0.45
-
-    def __init__(self, weights, base, seed):
-        super().__init__(weights, base.tanyao, base.value_gain)
-        self.rng = Random(seed)
+class HandReturns:
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         self.start_points = None
         self.hands = []
 
@@ -38,6 +35,14 @@ class TrainingSeat(CallPolicy):
                 if deal['type'] == 'start_kyoku':
                     self.close_hand(deal['scores'][d.seat])
         return super().act(d)
+
+
+class TrainingSeat(HandReturns, CallPolicy):
+    temperature = 0.45
+
+    def __init__(self, weights, base, seed):
+        super().__init__(weights, base.tanyao, base.value_gain)
+        self.rng = Random(seed)
 
 
 def train(out, base):
@@ -94,7 +99,8 @@ def main():
     save(out / 'development.json', development)
     fitting = {n: metrics(development, n) for n in cells}
     winner = min(cells, key=lambda n: (fitting[n]['rank'], fitting[n]['fourth'], int(n)))
-    save(out / 'policy.json', dict(version=1, features=FEATURES, weights=weights[winner]))
+    save(out / 'policy.json', dict(version=1, features=FEATURES, weights=weights[winner],
+                                   temperature=TrainingSeat.temperature))
     rows = evaluate(dict(seed_blocks=256), 91000, champion, dict(base=champion, hand=cells[winner]))
     save(out / 'confirmation.json', rows)
     delta = [

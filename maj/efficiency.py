@@ -55,7 +55,7 @@ def improvement_kinds(hand, distance):
     return tuple(improving)
 
 
-def discard_options(d, candidates):
+def discard_options(d, candidates, *, allow_retreat=False):
     counts = [0] * 34
     for t in d.hand:
         counts[t // 4] += 1
@@ -85,13 +85,21 @@ def discard_options(d, candidates):
     late_lead = (d.round_wind > 1 or (d.round_wind == 1 and d.hand_index == 3)) and (
         d.scores[d.seat] == max(d.scores)
     )
+    if allow_retreat:
+        own_river = {tile // 4 for tile in d.discards[d.seat]}
+        all_simple_melds = bool(d.own_melds) and all(
+            t < 108 and t // 4 % 9 not in (0, 8) for meld in d.own_melds for t in meld)
+        outside = sum(n for k, n in enumerate(counts) if k >= 27 or k % 9 in (0, 8))
+        phase = min(len(d.discards[d.seat]) / 18, 1)
     options = []
     for (kind, red), i in representatives.items():
-        if distances[kind] != best:
+        distance = distances[kind]
+        if not allow_retreat and distance != best:
             if d.trace:
                 d.trace.notes[i] = 'Higher shanten'
             continue
-        copies = sum(unseen[t] for t in improvement_kinds(hands[kind], best))
+        improving = improvement_kinds(hands[kind], distance)
+        copies = sum(unseen[t] for t in improving)
         neighbors = sum(
             counts[n]
             for n in range(max(0, kind - 2), min(27, kind + 3))
@@ -109,6 +117,16 @@ def discard_options(d, candidates):
             unsafe * (best >= 2),
             unsafe * late_lead,
         )
+        if allow_retreat:
+            step_back = distance - best
+            furiten = distance == 0 and any(t == kind or t in own_river for t in improving)
+            outside_cut = kind >= 27 or kind % 9 in (0, 8)
+            breaks_tanyao = all_simple_melds and outside == 1 and not outside_cut
+            features += (step_back, phase * step_back, float(furiten), float(breaks_tanyao), 0.)
+            if d.trace:
+                d.trace.notes[i] = f'{distance} shanten · {copies} unseen improving ' + ('tile' if copies == 1 else 'tiles')
+                if furiten:
+                    d.trace.notes[i] += ' · furiten'
         tie = (not red, d.legal[i].tile == d.drawn_tile, -i)
         options.append((i, features, tie))
     return options
@@ -128,6 +146,13 @@ class Ukeire(Shanten):
         return max(options, key=lambda o: (o[1][0], o[2]))[0]
 
 
+def softmax(scores, temperature):
+    peak = max(scores)
+    masses = [math.exp((score - peak) / temperature) for score in scores]
+    total = sum(masses)
+    return [m / total for m in masses]
+
+
 class DiscardModel(Shanten):
     temperature = 0.5
 
@@ -136,7 +161,12 @@ class DiscardModel(Shanten):
         data = json.loads(path.read_text(encoding='utf8'))
         if data.get('version') != 1 or tuple(data['features']) != FEATURES:
             raise ValueError('incompatible discard model features')
-        return cls(data['weights'])
+        model = cls(data['weights'])
+        temperature = data.get('temperature', model.temperature)
+        if not math.isfinite(temperature) or temperature <= 0:
+            raise ValueError('invalid discard model temperature')
+        model.temperature = temperature
+        return model
 
     def __init__(self, weights, rng: Random | None = None):
         if len(weights) != len(FEATURES) or not all(math.isfinite(w) for w in weights):
@@ -157,18 +187,20 @@ class DiscardModel(Shanten):
             d.trace.detail = ('Higher weighted score wins among minimum-shanten discards. Ties preserve red fives, then prefer the draw.'
                               if self.rng is None else 'Sampled from minimum-shanten discards using their weighted scores.')
             d.trace.scores.update((o[0], score) for o, score in zip(options, scores))
+        return options[self.choose(d, options, scores)][0]
+
+    def choose(self, d, options, scores):
+        probabilities = softmax(scores, self.temperature) if self.rng or d.trace else None
+        if d.trace:
+            d.trace.temperature = self.temperature
+            d.trace.probabilities.update((o[0], p) for o, p in zip(options, probabilities))
         if self.rng is None:
-            best = max(range(len(options)), key=lambda j: (scores[j], options[j][2]))
-        else:
-            temperature = self.temperature
-            peak = max(scores)
-            mass = [math.exp((s - peak) / temperature) for s in scores]
-            total = sum(mass)
-            best = self.rng.choices(range(len(options)), weights=mass)[0]
-            for j, observed in enumerate(options[best][1]):
-                expected = sum(m * option[1][j] for m, option in zip(mass, options)) / total
-                self.gradient[j] += (observed - expected) / temperature
-        return options[best][0]
+            return max(range(len(options)), key=lambda j: (scores[j], options[j][2]))
+        selected = self.rng.choices(range(len(options)), weights=probabilities)[0]
+        for k, observed in enumerate(options[selected][1]):
+            expected = sum(p * o[1][k] for p, o in zip(probabilities, options))
+            self.gradient[k] += (observed - expected) / self.temperature
+        return selected
 
 
 class PushFold(Shanten):

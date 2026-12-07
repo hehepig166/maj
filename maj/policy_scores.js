@@ -16,7 +16,8 @@ function renderPolicyScores(container, decision, chosenLabel) {
   decision.options.forEach((label,i) => {
     const value = analysis?.values[i] ?? null;
     const key = JSON.stringify([label,value]);
-    const row = groups.get(key) ?? {label,value,note:analysis?.notes[i],chosen:false,pick:false};
+    const row = groups.get(key) ?? {label,value,note:analysis?.notes[i],chosen:false,pick:false,weight:0};
+    row.weight += analysis?.probabilities?.[i] ?? 0;
     row.chosen ||= i === decision.chosen;
     row.pick ||= i === analysis?.recommendation;
     if (row.note === 'Equivalent copy') row.note = analysis?.notes[i];
@@ -28,11 +29,15 @@ function renderPolicyScores(container, decision, chosenLabel) {
   const peak = Math.max(...scored.map(r=>direction*r.value));
   let total = 0;
   for (const r of rows) {
-    r.weight = r.value === null ? 0 : Math.exp(direction*r.value - peak);
+    if (!analysis?.probabilities) r.weight = r.value === null ? 0 : Math.exp(direction*r.value - peak);
     total += r.weight;
   }
   rows.sort((a,b)=>b.weight-a.weight || Number(b.pick)-Number(a.pick) || Number(b.chosen)-Number(a.chosen));
-  if (scored.length) append(container,'p','policy-metric','Softmax share · '+analysis.metric);
+  if (analysis?.probabilities) {
+    const entropy = -rows.reduce((sum,r)=>sum+(r.weight>0 ? r.weight*Math.log(r.weight) : 0),0);
+    append(container,'p','policy-metric','Training distribution · T '+Number(analysis.temperature.toFixed(3))+
+      ' · '+Math.exp(entropy).toFixed(2)+' effective choices');
+  } else if (scored.length) append(container,'p','policy-metric','Softmax share · '+analysis.metric);
   for (const r of rows) {
     const percent = total ? 100*r.weight/total : 0;
     const line = append(container,'div','policy-row'+(r.chosen || r.pick ? ' policy-selected' : ''));

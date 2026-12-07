@@ -21,6 +21,7 @@ def main():
                         default=Path(__file__).resolve().parents[1] / 'data/scores/rank-gradient.json',
                         help='Training output JSON for linear seats')
     parser.add_argument('--output', type=Path, help='HTML file (default: data/replays/match-SEED.html)')
+    parser.add_argument('--start-event', type=int, help='open the replay at this recorded decision')
     parser.add_argument('--open', action='store_true', help='Open the result in your default browser')
     args = parser.parse_args()
     if not 0 <= args.seed < 2**64:
@@ -47,6 +48,10 @@ def main():
         parser.error('--output must name an .html file')
     replay = record(args.seed, [factories[a]() for a in args.agents])
     replay['agents'] = list(args.agents)
+    if args.start_event is not None:
+        if args.start_event not in replay['choices']:
+            parser.error('--start-event must identify a recorded decision')
+        replay['start_event'] = args.start_event
     write_html(replay, path)
     print(path)
     if args.open:

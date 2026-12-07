@@ -1,5 +1,6 @@
 """Look one call ahead, keeping a reliable route to an open yaku."""
 
+from functools import partial
 import json
 from pathlib import Path
 
@@ -111,9 +112,21 @@ def champion():
 
 def hand_v1():
     base = CallPolicy.load()
-    weights = DiscardModel.from_checkpoint(POLICIES / 'hand_v1.json').weights
-    return CallPolicy(weights, base.tanyao, base.value_gain)
+    checkpoint = DiscardModel.from_checkpoint(POLICIES / 'hand_v1.json')
+    policy = CallPolicy(checkpoint.weights, base.tanyao, base.value_gain)
+    policy.temperature = checkpoint.temperature
+    return policy
 
 
-MATCH_POLICIES = {'calls': CallPolicy.load, 'calls-v2': champion, 'hand-v1': hand_v1}
+def full_discard(filename):
+    from .full_discard import FullDiscard
+    return FullDiscard.load(filename)
+
+
+MATCH_POLICIES = {
+    'calls': CallPolicy.load, 'calls-v2': champion, 'hand-v1': hand_v1,
+    'retreat-rl': partial(full_discard, 'retreat_rl.json'),
+    'retreat-expert': partial(full_discard, 'retreat_expert.json'),
+    'retreat-context': partial(full_discard, 'retreat_context.json'),
+}
 DEFAULT_OPPONENT = 'hand-v1'

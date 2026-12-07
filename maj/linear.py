@@ -39,11 +39,15 @@ class LinearAgent(Shanten):
             d.trace.scores.update((i, value) for distance, value, _, i in options if distance == best)
             d.trace.notes.update((i, 'Higher shanten') for distance, _, _, i in options if distance != best)
         options = [row for row in options if row[0] == best]
+        if self.rng is not None or d.trace:
+            peak = max(row[1] for row in options)
+            masses = [exp(row[1] - peak) for row in options]
+            total = sum(masses)
+            if d.trace:
+                d.trace.temperature = 1.
+                d.trace.probabilities.update((row[3], mass/total) for row, mass in zip(options, masses))
         if self.rng is None:
             return max(options, key=lambda r: (r[1], -r[2][3], r[2][4], -r[3]))[3]
-        peak = max(row[1] for row in options)
-        masses = [exp(row[1] - peak) for row in options]
-        total = sum(masses)
         chosen = self.rng.choices(options, weights=masses)[0]
         for j, observed in enumerate(chosen[2]):
             expected = sum(m*r[2][j] for m, r in zip(masses, options))/total

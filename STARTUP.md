@@ -67,7 +67,7 @@ New tables use hand-v1, trained on settled hand points and final placement. Use 
 
 Expand **AI policy scores** on the live table to see what the current policy would play from your hand. After an opponent acts, the panel shows its choice and the scores of its alternatives. To see the tiles behind those alternatives during a practice game, select **Reveal opponents’ alternative tiles**.
 
-In a replay, open the same panel and step through decisions. **Played** marks the actual move. When reviewing your own seat, **AI pick** marks the policy’s recommendation. For hand-v1 discards, the highest weighted score wins among the candidates that pass its filters and achieve the best shanten. Chi and pon use shanten gain and tie-breakers. Rule decisions such as accepting a win display the reason. Every distinct legal move appears in one list. The panel applies softmax at temperature 1 to the scored moves, reversing lower-is-better metrics such as shanten. Moves without a score show 0%, including moves chosen by rule. The percentages express relative policy preference for that decision. Hover over a scored percentage for its raw value.
+In a replay, open the same panel and step through decisions. **Played** marks the actual move. When reviewing your own seat, **AI pick** marks the policy’s recommendation. For hand-v1 discards, the highest weighted score wins among the candidates that pass its filters and achieve the best shanten. Chi and pon use shanten gain and tie-breakers. Rule decisions such as accepting a win display the reason. Every distinct legal move appears in one list. Trained discard policies supply the probabilities used by their sampler, the checkpoint temperature and the effective number of choices. Equivalent physical copies share the mass of one model action. Hand-v1 uses its training temperature of 0.45. Heuristic-only scores use a display softmax at temperature 1, reversing lower-is-better metrics such as shanten. Moves without a score show 0%, including moves chosen by rule. The percentages express relative policy preference for that decision. Hover over a scored percentage for its raw value.
 
 The panel starts collapsed in both views. Newly exported HTML files include the scores and work offline. To add scores to an older standalone replay, export it again with the same seed, policies and weights.
 
@@ -82,3 +82,22 @@ python -m scripts.train_hand_reward data/rollouts/hand-reward
 ```
 
 To run the live-table browser regression, run `uv run --locked python -m tests.browser` from the repository root and open [the browser test](http://127.0.0.1:8000/tests/browser/table.html). It checks single-click discards, chi, pon, all three kan types, hidden hands, responsive controls and win review on the shared 3D board.
+
+
+## Play the learned retreat policy
+
+`retreat-context` is an experimental opponent. It scores every legal discard and can give up tenpai or delay declaring riichi. Training samples its distribution. The live opponent plays its highest-scoring move. Its checkpoint stores the learned weights and temperature. A higher temperature spreads weight over more tiles. The target applies to the training population, so individual decisions can be nearly certain or have several close alternatives.
+
+```sh
+uv run --locked python -m scripts.play --port 8766 --save data/local/retreat-context.json --policy retreat-context --open
+uv run --locked python -m scripts.replay --seed 144040 --agents hand-v1 hand-v1 hand-v1 retreat-context --start-event 1361 --output data/replays/retreat-example.html
+```
+
+Use `retreat-rl` or `retreat-expert` for the earlier checkpoints. Reproduce the experiments with fresh output directories. Expert initialization takes the NeSy training and validation JSONL files as its first two inputs.
+
+```sh
+python -m scripts.train_full_discard data/rollouts/retreat-rl
+python -m scripts.fit_expert_discards TRAIN.jsonl VALIDATION.jsonl data/rollouts/expert-fit
+python -m scripts.train_full_discard data/rollouts/retreat-expert --expert-init data/rollouts/expert-fit/expert.json
+python -m scripts.train_full_discard data/rollouts/retreat-context --context
+```

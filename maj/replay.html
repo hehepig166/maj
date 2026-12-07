@@ -58,7 +58,7 @@ const add = (parent, tag, value, cls) => {
 byId('meta').textContent = 'Four-player South · Seed ' + match.result.seed;
 rounds.forEach((e,i) => byId('hand').add(new Option(winds[e.bakaze]+' '+e.kyoku+' · '+e.honba+' honba',i)));
 const viewer = RiichiViewer.mount(byId('board'), {
-  log: match.log, renderer: '3d', language: 'en', initialPosition:{step:positions[0]}
+  log: match.log, renderer: '3d', language: 'en', initialPosition:{step:match.start_event ?? positions[0]}
 });
 function paint() {
   const {step,kyokuIndex,totalSteps} = viewer.getPosition();

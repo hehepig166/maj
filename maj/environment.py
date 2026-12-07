@@ -15,6 +15,8 @@ class PolicyTrace:
     notes: dict[int, str] = field(default_factory=dict)
     equivalent: dict[int, int] = field(default_factory=dict)
     recommendation: int | None = None
+    temperature: float | None = None
+    probabilities: dict[int, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
