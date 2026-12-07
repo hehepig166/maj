@@ -135,6 +135,8 @@ class FullDiscard(CallPolicy):
                     d.trace.notes[riichi] += ' · higher future deal-in risk after locking this furiten wait'
             declaration = list(features)
             declaration[DECLARE_RIICHI] = 1.
+            if extra_risk:
+                declaration[len(VALUE_FEATURES)] += extra_risk
             options.append((riichi, tuple(declaration), tie))
             reach_score = score(features) + self.weights[DECLARE_RIICHI]
             if extra_risk:
