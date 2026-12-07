@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Live table browser regression</title>
+<p id="result">Running live table checks…</p>
+<iframe title="Disposable test table" style="width:390px;height:900px;border:0"></iframe>
+<script type="module">
+const frame = document.querySelector('iframe');
+const result = document.querySelector('#result');
+const testState = {
+  id:'fixture', revision:0, done:false, policy:'fixture', scores:[25000,25000,25000,25000],
+  wind:0, number:1, tiles_left:69, honba:0, sticks:0, dealer:0, indicators:["1m"], outcomes:[], board_events:[],
+  hand:Array.from({length:14}, (_,i)=>({tile:'5p',drawn:i===13})), actions:[{hand:13}]
+};
+
+function populate(table, setsBySeat) {
+  const events = [];
+  const add = e => events.push({...e,id:events.length});
+  setsBySeat.forEach((sets,actor) => {
+    sets.forEach((kind,j) => {
+      const t = ['3m','4p','6s','E'][j], target = (actor+3)%4;
+      if (kind === 'ankan') return add({actor,kind,consumed:Array(4).fill(t)});
+      add({actor:target,kind:'dahai',tile:t});
+      const consumed = kind === 'chi' ? ['1m','2m'] : Array(kind==='daiminkan'?3:2).fill(t);
+      add({actor,target,kind:kind==='kakan'?'pon':kind,tile:t,consumed});
+      if (kind === 'kakan') add({actor,kind,tile:t});
+    });
+    for (let i=0; i<19; i++) add({actor,kind:'dahai',tile:'1s'});
+  });
+  table.paint({...testState,actions:[],hand:testState.hand.slice(setsBySeat[0].length*3),
+    indicators:['1m','2p','3s','4m','5s']},events,false);
+}
+
+function checkGeometry(doc,width) {
+  const board = doc.querySelector('#table').getBoundingClientRect();
+  const items = [...doc.querySelectorAll('.rail .tile,.seat-meta,.river .tile,#dora-box,#center')];
+  const boxes = items.map(e=>e.getBoundingClientRect());
+  for (const [i,item] of items.entries()) {
+    if (!item.closest('.rail') || !item.classList.contains('tile')) continue;
+    const a = boxes[i];
+    if (a.left<board.left || a.right>board.right || a.top<board.top || a.bottom>board.bottom) {
+      throw Error('Rack tile outside the table at '+width+' px');
+    }
+    boxes.forEach((b,j) => {
+      if (i===j) return;
+      const w = Math.min(a.right,b.right)-Math.max(a.left,b.left);
+      const h = Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+      if (w>0.75 && h>0.75) throw Error('Tile overlaps '+items[j].outerHTML.slice(0,100)+' at '+width+' px');
+    });
+  }
+}
+
+async function run() {
+  const [html,css,js] = await Promise.all(['table.html','table.css','table.js'].map(async name => {
+    const response = await fetch('../../maj/'+name);
+    if (!response.ok) throw Error('Could not load '+name);
+    return response.text();
+  }));
+  const doc = new DOMParser().parseFromString(html,'text/html');
+  doc.querySelector('script[src]').remove();
+  doc.querySelector('link[rel="stylesheet"]').remove();
+  const style = doc.createElement('style');
+  style.textContent = css.replace('/tiles.png',new URL('../../maj/assets/tiles.png',location.href).href);
+  doc.head.append(style);
+  const loaded = new Promise(resolve=>{frame.onload=resolve;});
+  frame.srcdoc = '<!doctype html>'+doc.documentElement.outerHTML;
+  await loaded;
+  const table = frame.contentWindow, page = frame.contentDocument, moves = [];
+  table.fetch = async (url,options) => {
+    if (url === '/move') moves.push(JSON.parse(options.body));
+    else if (url !== '/state') throw Error('Unexpected request '+url);
+    return {ok:true,json:async()=>({...testState,revision:moves.length})};
+  };
+  const script = page.createElement('script');
+  script.textContent = js; page.body.append(script);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  page.querySelector('#hand button:enabled').click();
+  if (moves.length!==1 || moves[0].action!==0 || moves[0].revision!==0) throw Error('Expected one discard on the first click');
+  await new Promise(resolve=>setTimeout(resolve,0));
+  const mixed = [['chi','pon','daiminkan','kakan'],[],['pon'],['ankan','chi']];
+  const cases = [Array(4).fill([]), Array(4).fill(Array(4).fill('daiminkan')), Array(4).fill(Array(4).fill('kakan')),
+    ...mixed.map((_,i)=>mixed.slice(i).concat(mixed.slice(0,i)))];
+  for (const width of [320,390,540,541,850,851,1280]) {
+    frame.style.width = width+'px';
+    for (const sets of cases) {populate(table,sets); checkGeometry(page,width);}
+  }
+  result.textContent = 'Passed single-click discard and 49 rack layouts.';
+  result.dataset.status = 'passed';
+}
+run().catch(error=>{result.textContent=error.message;result.dataset.status='failed';});
+</script>
+</html>

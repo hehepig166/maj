@@ -59,7 +59,7 @@ These policies accept wins and declare legal riichi. Their learned choices conce
 uv run --locked python -m scripts.play --open
 ```
 
-You start in the East seat. Select a tile to enlarge its face and read its name. Click it again or press the discard button to play it. Legal calls show the tiles they consume. Exposed sets sit at the right end of each rack. Use the **AI move delay** slider to set the pause before each opponent move from 0 to 10 seconds. It starts at 2 seconds and remembers your setting in this browser. You can adjust it mid-turn or skip straight to your decision. The table pauses at each of your decisions. The browser receives your hand and public table information. Refreshing resumes the same turn. The local server saves each accepted choice to `data/local/table.json`; restart from the same directory to resume. Use `--port` and a different `--save` path for a separate table. At match end, open Review this match to inspect every decision in the replay viewer, or start another hanchan.
+You start in the East seat. Click or tap a legal tile once to discard it. With a keyboard, focus the tile and press Enter or Space. Legal calls show the tiles they consume. Exposed sets sit at the right end of each rack. Use the **AI move delay** slider to set the pause before each opponent move from 0 to 10 seconds. It starts at 2 seconds and remembers your setting in this browser. You can adjust it mid-turn or skip straight to your decision. The table pauses at each of your decisions. The browser receives your hand and public table information. Refreshing resumes the same turn. The local server saves each accepted choice to `data/local/table.json`; restart from the same directory to resume. Use `--port` and a different `--save` path for a separate table. At match end, open Review this match to inspect every decision in the replay viewer, or start another hanchan.
 
 New tables use hand-v1, trained on settled hand points and final placement. Use --policy calls-v2 for its predecessor. Resumed games keep their original opponents. They open for value honors or all simples and adjust discards against announced riichi. Generate a replay with `--agents calls-v2 calls-v2 calls-v2 calls-v2`. Reproduce selection with `python -m scripts.train_calls OUTPUT` followed by `python -m scripts.train_calls OUTPUT2 --refine` from the locked environment.
 
@@ -72,3 +72,5 @@ python -m scripts.train_waits data/rollouts/waits
 python -m scripts.train_risk data/rollouts/risk
 python -m scripts.train_hand_reward data/rollouts/hand-reward
 ```
+
+To run the live-table browser regression, serve the repository root with `python -m http.server 8000 --bind 127.0.0.1` and open [the browser test](http://127.0.0.1:8000/tests/browser/table.html). It checks single-click discards and crowded rack layouts using a disposable table.

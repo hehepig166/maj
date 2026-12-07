@@ -6,7 +6,7 @@ const honors = ['E', 'S', 'W', 'N', 'P', 'F', 'C'];
 const honorNames = [...winds, 'White dragon', 'Green dragon', 'Red dragon'];
 const suits = {m: 'characters', p: 'circles', s: 'bamboo'};
 const numbers = new Intl.NumberFormat('en-US');
-let state, selected = null, busy = false;
+let state, busy = false;
 let pendingFrames = [], frameStarted = 0, frameTimer;
 let playing = false;
 
@@ -77,9 +77,10 @@ function meld(parent, m) {
   group.setAttribute('aria-label', m.kind);
   m.tiles.forEach((t,i) => {
     if (i !== m.called) return tile(group,t);
-    const turned = add(group, 'span', '', 'sideways');
-    tile(turned, t);
-    if (m.extra) tile(turned, m.extra).classList.add('stacked');
+    const column = add(group, 'span', '', 'called-column');
+    // In an added kan the fourth tile sits above the original called tile.
+    if (m.extra) tile(add(column, 'span', '', 'sideways'), m.extra);
+    tile(add(column, 'span', '', 'sideways'), t);
   });
 }
 function drawBoard(s, events, watching) {
@@ -107,16 +108,10 @@ function drawBoard(s, events, watching) {
         const n = tile(hand,t,true);
         n.disabled = watching || s.done || !legal.has(j);
         if (drawn) n.classList.add('drawn');
-        n.classList.toggle('selected', selected === j);
-        n.setAttribute('aria-pressed', selected === j);
-        n.onclick = () => {
-          if (selected === j) return post('/move', {action:legal.get(j)});
-          selected = j;
-          for (const [k,b] of Array.from(hand.children).entries()) {
-            b.classList.toggle('selected',k===j); b.setAttribute('aria-pressed',k===j);
-          }
-          decision(s,events,false);
-        };
+        if (!n.disabled) {
+          n.setAttribute('aria-label','Discard '+pretty(t));
+          n.onclick = () => post('/move', {action:legal.get(j)});
+        }
       });
     } else {
       hand.setAttribute('aria-label', names[i] + ' concealed hand');
@@ -140,16 +135,11 @@ function decision(s,events,watching) {
   const cuts = s.actions.some(a=>a.hand !== null);
   el('turn-label').textContent = watching ? 'At the table' : 'Your turn';
   el('prompt').textContent = watching ? 'Opponents are playing' : cuts ? 'Choose a discard' : 'Respond to the table';
-  if (selected !== null) {
-    const t = s.hand[selected].tile;
-    tile(el('focus'),t); add(el('focus'),'span',pretty(t));
-    const i = s.actions.findIndex(a=>a.hand===selected);
-    button(el('actions'),'Discard '+t,()=>post('/move',{action:i}),true);
-  } else if (last) {
+  if (last) {
     if (last.tile) tile(el('focus'),last.tile);
     add(el('focus'),'span',moveText(last)+(last.tile?' · '+pretty(last.tile):''));
   } else {
-    add(el('focus'),'span','Select a tile in your hand.');
+    add(el('focus'),'span','Tap a tile to discard.');
   }
   if (watching) {
     button(el('actions'),'Skip to my turn',finishPlayback);
@@ -210,7 +200,6 @@ function nextFrame() {
 }
 function show({ai_frames = [], ...s}) {
   state = s;
-  selected = null;
   pendingFrames = ai_frames;
   nextFrame();
 }
