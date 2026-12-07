@@ -1,1 +1,0 @@
-The repaired gate passed both completion and repeatability checks. Tie-breaking assigns the same scores four distinct ranks, so seat rotation is essential for the baseline comparison. This wave spent zero strength-evaluation looks.

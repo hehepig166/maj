@@ -1,1 +1,0 @@
-The JSON files under scores/ are immutable evidence for waves 00–02. The configurations live in ../configs/. Each game records scores and ranks in original seat order. The CPU training result also includes the five final weights in the feature order in maj/linear.py. Cache files and future bulk rollouts are ignored.

@@ -1,1 +1,0 @@
-**CPU development screen.** All 256 training and 128 evaluation games completed. Initial vs trained mean placement was 2.500 vs 2.422. The paired difference was −0.078 (95% interval −0.396 to +0.240). Placements from first to fourth were 16/16/16/16 vs 20/18/5/21. [Training ranks, checkpoint and every evaluation row](../../data/scores/rank-gradient.json)
