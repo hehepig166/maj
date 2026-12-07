@@ -58,9 +58,15 @@ const add = (parent, tag, value, cls) => {
 };
 byId('meta').textContent = 'Four-player South · Seed ' + match.result.seed;
 rounds.forEach((e,i) => byId('hand').add(new Option(winds[e.bakaze]+' '+e.kyoku+' · '+e.honba+' honba',i)));
-const viewer = RiichiViewer.mount(byId('board'), {
-  log: match.log, renderer: '3d', language: 'en', initialPosition:{step:match.start_event ?? positions[0]}
-});
+const replayBoard = RiichiEnv3DViewer.fromElement(byId('board'), match.log, match.start_event ?? positions[0]);
+// The renderer uses red for every matching wait. Reserve it for the single
+// deal-in on a ron result, and honor the viewer's wait setting on other turns.
+const renderBoard = replayBoard.renderer.render.bind(replayBoard.renderer);
+replayBoard.renderer.render = (state, panel, options) => renderBoard(state, panel,
+  ronSource(replayBoard.gameState.cursor) === undefined ? options : {...options, showWaits:false});
+replayBoard.setLanguage('en');
+const viewer = new RiichiViewer(replayBoard);
+replayBoard.update();
 // A multi-ron sequence has one source tile. Keep it marked through end_kyoku.
 function ronSource(step) {
   let i = step - 1;

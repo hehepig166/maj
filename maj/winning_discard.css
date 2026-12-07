@@ -10,6 +10,11 @@
     filter: sepia(1) saturate(3) hue-rotate(305deg) drop-shadow(0 1px 1.5px rgb(123 26 38 / 65%));
   }
 
+  /* Keep the print equally legible on hand discards and shaded drawn tiles. */
+  & > .tile-3d-top > :not(.tile-layer) {
+    display: none;
+  }
+
   & > .tile-3d-top::after {
     content: "";
     position: absolute;

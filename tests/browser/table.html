@@ -262,7 +262,7 @@ async function run() {
       if (markedDiscards().length!==1 || markedDiscards()[0]!==tile || tile.title!=='2m' ||
           tintedBodies.length!==1 || tintedBodies[0].parentElement!==tile ||
           wash.backgroundColor!=='rgba(233, 56, 68, 0.43)' || wash.boxShadow!=='none' ||
-          (mode==='draw' && (!shade || Number(wash.zIndex)<=Number(table.getComputedStyle(shade).zIndex))) ||
+          (mode==='draw' && (!shade || table.getComputedStyle(shade).display!=='none')) ||
           (mode==='riichi' && !tile.classList.contains('table-tile-rotated')))
         throw Error('Incorrect ron tint for seat '+target+' on a '+mode+' discard');
     }
