@@ -1,0 +1,1 @@
+**Opponent-specific screen.** The challenger placed first in 64/64 games, averaged 53,125 points and placed fourth zero times. Across all control seats the mean placement was 2.5. The seed-block paired difference was −1.5 with zero observed between-block SD. All 16 control games and 64 challenger games completed. [Every game](../../data/scores/shanten.json)

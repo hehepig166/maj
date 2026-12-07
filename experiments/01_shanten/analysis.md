@@ -1,0 +1,1 @@
+Discard efficiency cleared the weak control in every tested seat. The sample interval collapses to −1.5 because every seed block gave the same difference. It says little about performance against stronger opponents. Use the shanten policy as the next frozen opponent. Two configurations scored, running look count two.

@@ -1,0 +1,1 @@
+{"train_first":1000,"episodes":256,"learning_rate":0.002,"policy_seed":19,"eval_first":2000,"eval_blocks":16}
