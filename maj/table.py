@@ -28,7 +28,7 @@ class Table:
             raise ValueError('unknown saved opponent')
         return MATCH_POLICIES[self.policy]()
 
-    def advance(self, human=None):
+    def advance(self, human=None, *, ai_frames=None):
         while not self.game.done():
             if 0 in self.pending and human is None:
                 return
@@ -37,17 +37,22 @@ class Table:
                 d = observe(raw)
                 i = human if seat == 0 else self.agents[seat].act(d)
                 moves[seat] = d.legal[i]
+            # Capture the visible board before an opponent acts, even if the move ends the hand.
+            if ai_frames is not None and any(
+                seat != 0 and move.action_type != T.Pass for seat, move in moves.items()
+            ):
+                ai_frames.append(self.state(watching=True))
             self.pending = self.game.step(moves)
             human = None
 
-    def choose(self, i):
+    def choose(self, i, *, ai_frames=None):
         if (
             self.game.done()
             or type(i) is not int
             or not 0 <= i < len(self.pending[0].legal_actions())
         ):
             raise ValueError('This move is unavailable.')
-        self.advance(i)
+        self.advance(i, ai_frames=ai_frames)
         self.picks.append(i)
 
     def save(self, path):
@@ -84,7 +89,7 @@ class Table:
         replay['log'][0]['names'] = ['You', 'Right AI', 'Across AI', 'Left AI']
         return replay
 
-    def state(self):
+    def state(self, *, watching=False):
         game = self.game
         done = game.done()
         state = dict(
@@ -135,13 +140,13 @@ class Table:
             board_events=board_events,
             tiles_left=tiles_left,
         )
-        if done:
+        if done or watching:
             state.update(
                 wind={'E': 0, 'S': 1, 'W': 2, 'N': 3}[last_deal['bakaze']],
                 number=last_deal['kyoku'],
                 dealer=last_deal['oya'],
                 honba=last_deal['honba'],
-                sticks=0,
+                sticks=0 if done else game.riichi_sticks,
                 riichi=game.riichi_declared,
                 indicators=[tid_to_mjai(t) for t in game.dora_indicators],
                 hand=[dict(tile=tid_to_mjai(t), drawn=False) for t in sorted(game.hands[0])],

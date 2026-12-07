@@ -81,16 +81,17 @@ def main():
                 data = json.loads(self.rfile.read(size))
                 if data['id'] != table.id or data['revision'] != len(table.picks):
                     return self.reply(409, {'error': 'The table has moved. Refresh to resume.'})
+                ai_frames = []
                 if self.path == '/new':
                     if not table.game.done():
                         raise ValueError('Finish the current match first.')
                     table = Table(secrets.randbits(64), args.policy)
                 else:
-                    table.choose(data['action'])
+                    table.choose(data['action'], ai_frames=ai_frames)
             except (KeyError, ValueError, TypeError) as exc:
                 return self.reply(400, {'error': str(exc)})
             table.save(args.save)
-            self.reply(200, table.state())
+            self.reply(200, {**table.state(), 'ai_frames': ai_frames})
 
         def log_message(self, fmt, *values):
             pass

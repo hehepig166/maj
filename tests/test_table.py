@@ -31,6 +31,20 @@ class TableTests(unittest.TestCase):
             restored = Table.load(path)
             self.assertEqual(restored.state(), table.state())
 
+    def test_ai_delay_shows_each_board_before_the_move(self):
+        table = Table(0, policy='hand-v1')
+        frames = []
+        table.choose(0, ai_frames=frames)
+        boards = [f['board_events'] for f in frames]
+        self.assertEqual([[e['actor'] for e in b] for b in boards], [[0], [0, 1], [0, 1, 2]])
+        for frame in frames:
+            self.assertEqual(len(frame['hand']), 13)
+            self.assertEqual(frame['actions'], [])
+            self.assertNotIn('hands', frame)
+        current = table.state()
+        self.assertEqual([e['actor'] for e in current['board_events']], [0, 1, 2, 3])
+        self.assertEqual(len(current['hand']), 14)
+
     def test_complete_human_driven_match(self):
         table = Table(17, policy='calls-v2')
         policy = champion()

@@ -6,7 +6,8 @@ const honors = ['E', 'S', 'W', 'N', 'P', 'F', 'C'];
 const honorNames = [...winds, 'White dragon', 'Green dragon', 'Red dragon'];
 const suits = {m: 'characters', p: 'circles', s: 'bamboo'};
 const numbers = new Intl.NumberFormat('en-US');
-let state, selected = null, busy = false, playback = 0;
+let state, selected = null, busy = false;
+let pendingFrames = [], frameStarted = 0, frameTimer;
 let playing = false;
 
 function add(parent, tag, text, cls) {
@@ -151,7 +152,7 @@ function decision(s,events,watching) {
     add(el('focus'),'span','Select a tile in your hand.');
   }
   if (watching) {
-    button(el('actions'),'Skip to my turn',()=>{playback++; paint(s,s.board_events,false);});
+    button(el('actions'),'Skip to my turn',finishPlayback);
     return;
   }
   s.actions.forEach((a,i)=>{
@@ -188,20 +189,30 @@ function paint(s,events,watching) {
       row(el('standings'),rank+'. '+names[i],numbers.format(s.scores[i])));
   }
 }
-async function show(s,old) {
-  const token = ++playback;
-  state = s; selected = null;
-  const delay=Number(el('pace').value);
-  if (old && delay && !s.done && old.hand_id === s.hand_id) {
-    const seen=old.board_events.at(-1)?.id ?? -1;
-    const steps=s.board_events.map((a,i)=>[a,i]).filter(([a])=>a.id>seen && a.actor!==0);
-    for(const [,i] of steps) {
-      if(token!==playback) return;
-      paint(s,s.board_events.slice(0,i+1),true);
-      await new Promise(resolve=>setTimeout(resolve,delay));
-    }
-  }
-  if(token===playback) paint(s,s.board_events,false);
+function finishPlayback() {
+  clearTimeout(frameTimer);
+  pendingFrames = [];
+  paint(state,state.board_events,false);
+}
+function scheduleNextFrame() {
+  clearTimeout(frameTimer);
+  const delay = el('pace').valueAsNumber * 1000;
+  if (delay === 0) return finishPlayback();
+  const elapsed = performance.now() - frameStarted;
+  frameTimer = setTimeout(nextFrame,Math.max(0,delay-elapsed));
+}
+function nextFrame() {
+  if (!pendingFrames.length || el('pace').valueAsNumber === 0) return finishPlayback();
+  const frame = pendingFrames.shift();
+  paint(frame,frame.board_events,true);
+  frameStarted = performance.now();
+  scheduleNextFrame();
+}
+function show({ai_frames = [], ...s}) {
+  state = s;
+  selected = null;
+  pendingFrames = ai_frames;
+  nextFrame();
 }
 async function post(url,fields) {
   if(busy || playing) return;
@@ -212,16 +223,27 @@ async function post(url,fields) {
       body:JSON.stringify({id:old.id,revision:old.revision,...fields})});
     const s=await res.json();
     if(!res.ok) throw new Error(s.error || 'Move unavailable');
-    void show(s,old);
+    show(s);
   } catch(e) {el('error').textContent=e.message+' Reload to resume.';} finally {busy=false;}
 }
 el('again').onclick=()=>post('/new',{});
+const pace = el('pace');
 try {
-  const pace=localStorage.getItem('maj-table-pace');
-  if(['0','650','1200'].includes(pace)) el('pace').value=pace;
+  // Previous versions stored the preset in milliseconds.
+  const saved = localStorage.getItem('maj-table-pace');
+  if (saved !== null && /^\d+$/.test(saved) && Number(saved) <= Number(pace.max)*1000) {
+    pace.value = Number(saved)/1000;
+  }
 } catch {}
-el('pace').onchange=()=>{
-  try {localStorage.setItem('maj-table-pace',el('pace').value);} catch {}
-  if(playing && el('pace').value==='0'){playback++;paint(state,state.board_events,false);}
+function displayDelay() {
+  const seconds = pace.valueAsNumber;
+  el('pace-value').textContent = seconds+' s';
+  pace.setAttribute('aria-valuetext',seconds === 0 ? 'Instant' : seconds+(seconds === 1 ? ' second' : ' seconds'));
+}
+pace.oninput = () => {
+  displayDelay();
+  try {localStorage.setItem('maj-table-pace',String(Math.round(pace.valueAsNumber*1000)));} catch {}
+  if (playing) scheduleNextFrame();
 };
-fetch('/state').then(r=>r.json()).then(s=>show(s,null)).catch(()=>{el('error').textContent='Could not load this table. Reload to resume.'});
+displayDelay();
+fetch('/state').then(r=>r.json()).then(show).catch(()=>{el('error').textContent='Could not load this table. Reload to resume.'});
