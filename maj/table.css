@@ -70,6 +70,16 @@ button.tile{cursor:pointer;touch-action:manipulation}button.tile:disabled{cursor
 #actions .control:is(:hover,:focus-visible){outline:2px solid #fff5cf;outline-offset:1px}
 .control,select{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:39px;padding:6px 11px;border-radius:5px;
   border:1px solid #aebcae;color:var(--ink);background:#fffef6;text-decoration:none;cursor:pointer;font-weight:600}
+#win-review{position:absolute;inset:0;z-index:3;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:3%;background:#092b28ac}
+.win-card{display:flex;flex-direction:column;min-height:0;max-height:100%;width:min(100%,740px);padding:clamp(12px,2.4cqw,26px);
+  background:#143c36;color:#fbf7e5;border:1px solid #89a89a;border-radius:10px;box-shadow:0 8px 28px #06221d88}
+#win-round{font-size:clamp(12px,1.6cqw,16px);color:#e7cf93}#win-title{margin:3px 0 10px}#win-title:focus{outline:none}
+#winning-hands{min-height:0;overflow:auto}.winner{padding:8px 0 12px;border-top:1px solid #78928570}
+.win-heading,.win-tiles,.win-group{display:flex;align-items:center}.win-heading,.win-tiles{flex-wrap:wrap}
+.win-heading{gap:2px 10px;justify-content:space-between;font-size:clamp(12px,1.65cqw,18px)}
+.win-heading span{color:#e7cf93}.win-tiles{--w:clamp(14px,5cqw,39px);gap:7px;margin:8px 3px 2px}
+.win-group{gap:1px}.winning-tile{outline:2px solid #ffce66;outline-offset:1px}
+#next-hand{flex:none;align-self:center;margin-top:8px;min-height:44px;background:#ffd78c;color:#26352b;border-color:#e6bd73}
 #actions .tile{--w:19px;pointer-events:none}.control.primary{background:#205c49;color:white;border-color:#205c49}.control:disabled{opacity:.55;cursor:default}
 .pace-control{min-width:0}
 .pace-heading,.pace-limits{display:flex;justify-content:space-between;align-items:baseline;gap:5px;flex-wrap:wrap}

@@ -18,6 +18,8 @@ class Table:
         self.policy = policy
         self.id = secrets.token_hex(12)
         self.picks = []
+        self.acknowledged = 0
+        self.review = None
         self.game = engine(seed)
         self.pending = self.game.reset(seed=seed)
         self.agents = [None] + [self.opponent() for _ in range(3)]
@@ -27,6 +29,10 @@ class Table:
         if self.policy not in MATCH_POLICIES:
             raise ValueError('unknown saved opponent')
         return MATCH_POLICIES[self.policy]()
+
+    @property
+    def revision(self):
+        return len(self.picks) + self.acknowledged
 
     def advance(self, human=None, *, ai_frames=None):
         while not self.game.done():
@@ -42,12 +48,52 @@ class Table:
                 seat != 0 and move.action_type != T.Pass for seat, move in moves.items()
             ):
                 ai_frames.append(self.state(watching=True))
-            self.pending = self.game.step(moves)
+            winning_moves = {s: m for s, m in moves.items() if m.action_type in (T.Ron, T.Tsumo)}
+            if winning_moves:
+                self._step_with_win(moves, winning_moves)
+                if self.review is not None:
+                    return
+            else:
+                self.pending = self.game.step(moves)
             human = None
+
+    def _step_with_win(self, moves, winning_moves):
+        # step() may deal immediately. Retain the old board and claiming observations
+        # and reveal only players whose wins the engine actually awards.
+        board = self.state(watching=True)
+        observations = self.pending
+        log_start = len(self.game.mjai_log)
+        self.pending = self.game.step(moves)
+        winners = []
+        hand = f"{'ESWN'[board['wind']]}{board['number']} · {board['honba']} honba"
+        for event in self.game.mjai_log[log_start:]:
+            if event['type'] != 'hora':
+                continue
+            seat = event['actor']
+            raw = observations[seat]
+            tile = winning_moves[seat].tile
+            concealed = sorted(t for t in raw.hand if t != tile)
+            result = dict(actor=seat, target=event['target'], deltas=event['deltas'])
+            winners.append(dict(
+                **result, tile=tid_to_mjai(tile), concealed=list(map(tid_to_mjai, concealed)),
+                melds=[list(map(tid_to_mjai, m.tiles)) for m in raw.melds[seat]],
+            ))
+            board['outcomes'].append(dict(hand=hand, kind='hora', **result))
+        if winners:
+            board.update(winners=winners, done=self.game.done(),
+                         scores=self.game.scores(), ranks=self.game.ranks())
+            self.review = board
+
+    def next_hand(self, *, ai_frames=None):
+        if self.review is None:
+            raise ValueError('There is no winning hand to continue from.')
+        self.review = None
+        self.acknowledged += 1
+        self.advance(ai_frames=ai_frames)
 
     def choose(self, i, *, ai_frames=None):
         if (
-            self.game.done()
+            self.review is not None or self.game.done()
             or type(i) is not int
             or not 0 <= i < len(self.pending[0].legal_actions())
         ):
@@ -58,19 +104,29 @@ class Table:
     def save(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_suffix('.tmp')
-        data = dict(version=1, policy=self.policy, seed=self.seed, id=self.id, picks=self.picks)
+        data = dict(version=2, policy=self.policy, seed=self.seed, id=self.id, picks=self.picks,
+                    acknowledged=self.acknowledged)
         temp.write_text(json.dumps(data), encoding='utf8')
         temp.replace(path)
 
     @classmethod
     def load(cls, path: Path):
         data = json.loads(path.read_text(encoding='utf8'))
-        if data['version'] != 1:
+        if data['version'] not in (1, 2):
             raise ValueError('unknown save format')
         table = cls(data['seed'], data['policy'])
         table.id = data['id']
-        for i in data['picks']:
-            table.choose(i)
+        for pick in data['picks']:
+            while table.review is not None:
+                table.next_hand()
+            table.choose(pick)
+        if data['version'] == 1:
+            # Legacy games already advanced past earlier wins. Keep the final win visible.
+            while table.review is not None and not table.game.done():
+                table.next_hand()
+        else:
+            for _ in range(table.acknowledged, data['acknowledged']):
+                table.next_hand()
         return table
 
     def finished_replay(self):
@@ -90,11 +146,13 @@ class Table:
         return replay
 
     def state(self, *, watching=False):
+        if self.review is not None:
+            return {**self.review, 'revision': self.revision}
         game = self.game
         done = game.done()
         state = dict(
             id=self.id,
-            revision=len(self.picks),
+            revision=self.revision,
             done=done,
             scores=game.scores(),
             ranks=game.ranks(),

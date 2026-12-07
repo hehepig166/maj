@@ -41,13 +41,15 @@ def main():
 
     def apply_move(path, data):
         nonlocal table
-        if data['id'] != table.id or data['revision'] != len(table.picks):
+        if data['id'] != table.id or data['revision'] != table.revision:
             return 409, {'error': 'The table has moved. Refresh to resume.'}
         ai_frames = []
         if path == '/new':
-            if not table.game.done():
+            if not table.game.done() or table.review is not None:
                 raise ValueError('Finish the current match first.')
             table = Table(secrets.randbits(64), args.policy)
+        elif path == '/next':
+            table.next_hand(ai_frames=ai_frames)
         else:
             table.choose(data['action'], ai_frames=ai_frames)
         table.save(args.save)
@@ -87,7 +89,7 @@ def main():
             ):
                 return self.reply(403, {})
             if (
-                self.path not in ('/move', '/new')
+                self.path not in ('/move', '/next', '/new')
                 or self.headers.get_content_type() != 'application/json'
             ):
                 return self.reply(400, {})

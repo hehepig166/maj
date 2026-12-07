@@ -121,9 +121,10 @@ async function run() {
   const loaded = new Promise(resolve=>{frame.onload=resolve;});
   frame.srcdoc = '<!doctype html>'+doc.documentElement.outerHTML;
   await loaded;
-  const table = frame.contentWindow, page = frame.contentDocument, moves = [];
+  const table = frame.contentWindow, page = frame.contentDocument, moves = [], continuations = [];
   table.fetch = async (url,options) => {
     if (url === '/move') moves.push(JSON.parse(options.body));
+    else if (url === '/next') continuations.push(JSON.parse(options.body));
     else if (url !== '/state') throw Error('Unexpected request '+url);
     return {ok:true,json:async()=>({...testState,revision:moves.length})};
   };
@@ -171,7 +172,35 @@ async function run() {
   await new Promise(resolve=>setTimeout(resolve,0));
   table.paint(testState,[],true);
   if (!page.querySelector('#call-tray').hidden || !page.querySelector('#playback-controls button')) throw Error('Playback controls misplaced');
-  result.textContent = 'Passed wind rotation, center-panel clearance, single-click play, centered calls and viewport checks.';
+  const winner = {actor:2,target:2,concealed:Array(10).fill('3p'),melds:[['3s','4s','5sr']],
+    tile:'5pr',deltas:[-1000,-1000,3000,-1000]};
+  const review = {...testState,revision:20,actions:[],winners:[winner]};
+  const byId = id=>page.getElementById(id);
+  table.show({...review,ai_frames:[testState]});
+  byId('pace').value = 0;
+  byId('pace').dispatchEvent(new Event('input'));
+  if (byId('win-review').hidden || byId('next-hand').textContent!=='Next hand' ||
+      byId('winning-hands').querySelectorAll('.tile').length!==14 ||
+      !byId('winning-hands').querySelector('.winning-tile[aria-label="Winning tile · Red 5 circles"]') ||
+      byId('winning-hands').querySelectorAll('.win-meld .tile').length!==3 ||
+      !byId('winning-hands').textContent.includes('Tsumo') ||
+      page.querySelector('#hand button:enabled') || !byId('decision').hidden || continuations.length) throw Error('Win review did not pause with the full hand');
+  byId('next-hand').click();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  if (continuations.length!==1 || continuations[0].revision!==20 || !byId('win-review').hidden) throw Error('Next hand did not continue once');
+  const ron = [1,2,3].map(actor=>({...winner,actor,target:0}));
+  for (const [w,h] of [[320,568],[667,375],[1280,650]]) {
+    frame.style.width=w+'px'; frame.style.height=h+'px';
+    table.show({...review,done:true,ranks:[4,1,2,3],winners:ron});
+    if (!byId('final').hidden || byId('next-hand').textContent!=='View final standings' ||
+        byId('winning-hands').querySelectorAll('.winner').length!==3 ||
+        !byId('winning-hands').textContent.includes('Ron from You')) throw Error('Final multiple-ron review failed');
+    const board = byId('table').getBoundingClientRect(), next=byId('next-hand').getBoundingClientRect();
+    if (next.bottom>board.bottom || next.top<board.top || byId('winning-hands').scrollWidth>byId('winning-hands').clientWidth+1) {
+      throw Error('Winning hand or continue button exceeds table at '+w+' px');
+    }
+  }
+  result.textContent = 'Passed win reveals and manual continuation, wind rotation, calls and viewport checks.';
   result.dataset.status = 'passed';
 }
 run().catch(error=>{result.textContent=error.message;result.dataset.status='failed';});

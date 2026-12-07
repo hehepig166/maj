@@ -131,6 +131,38 @@ function button(parent, text, callback, primary = false) {
   b.onclick = callback;
   return b;
 }
+function showWinningHands(s) {
+  const review = el('win-review');
+  const wasHidden = review.hidden;
+  review.hidden = !s.winners?.length;
+  if (review.hidden) return;
+  el('win-round').textContent = el('round').textContent+' · '+s.honba+'本場';
+  el('win-title').textContent = s.winners.length===1 ? 'Winning hand' : 'Winning hands';
+  const hands = el('winning-hands');
+  hands.replaceChildren();
+  for (const win of s.winners) {
+    const card = add(hands,'section','','winner');
+    const heading = add(card,'div','','win-heading');
+    add(heading,'strong',seatWind(win.actor,s.dealer)+' · '+names[win.actor]);
+    const method = win.actor===win.target ? 'Tsumo' : 'Ron from '+names[win.target];
+    add(heading,'span',method+' · +'+numbers.format(win.deltas[win.actor]));
+    const tiles = add(card,'div','','win-tiles');
+    const closed = add(tiles,'div','','win-group');
+    win.concealed.forEach(t=>tile(closed,t));
+    const winning = tile(tiles,win.tile);
+    winning.classList.add('winning-tile');
+    winning.title = 'Winning tile · '+pretty(win.tile);
+    winning.setAttribute('aria-label',winning.title);
+    for (const set of win.melds) {
+      const group = add(tiles,'div','','win-group win-meld');
+      group.setAttribute('role','group');
+      group.setAttribute('aria-label','Meld');
+      set.forEach(t=>tile(group,t));
+    }
+  }
+  el('next-hand').textContent = s.done ? 'View final standings' : 'Next hand';
+  if (wasHidden) el('win-title').focus({preventScroll:true});
+}
 function highlightTiles(hand,tiles) {
   const remaining = [...tiles];
   Array.from(el('hand').children).forEach((button,i) => {
@@ -143,7 +175,7 @@ function decision(s,events,watching) {
   const last = events.at(-1);
   el('call-tray').hidden = true;
   for (const id of ['actions','call-source','focus','playback-controls']) el(id).replaceChildren();
-  if (s.done) return;
+  if (s.done || s.winners) return;
   const cuts = s.actions.some(a=>a.hand !== null);
   el('turn-label').textContent = watching ? 'At the table' : 'Your turn';
   el('prompt').textContent = watching ? 'Opponents are playing' : cuts ? 'Choose a discard' : 'Respond to the table';
@@ -154,7 +186,7 @@ function decision(s,events,watching) {
     add(el('focus'),'span','Tap a tile to discard.');
   }
   if (watching) {
-    button(el('playback-controls'),'Skip to my turn',finishPlayback);
+    button(el('playback-controls'),state?.winners ? 'Skip to result' : 'Skip to my turn',finishPlayback);
     return;
   }
   // Several legal indices may represent the same call using identical physical copies.
@@ -211,7 +243,8 @@ function paint(s,events,watching) {
   el('counters').textContent = s.honba+'本場 · 供託'+s.sticks;
   el('dora').replaceChildren(); s.indicators.forEach(t=>tile(el('dora'),t));
   drawBoard(s,events,watching);
-  el('decision').hidden = s.done; el('final').hidden = !s.done;
+  el('decision').hidden = s.done || !!s.winners; el('final').hidden = !s.done || !!s.winners;
+  showWinningHands(s);
   decision(s,events,watching);
   centerCalls();
   el('history').replaceChildren();
@@ -266,6 +299,7 @@ async function post(url,fields) {
   } catch(e) {el('error').textContent=e.message+' Reload to resume.';} finally {busy=false;}
 }
 el('again').onclick=()=>post('/new',{});
+el('next-hand').onclick=()=>post('/next',{});
 const pace = el('pace');
 try {
   // Previous versions stored the preset in milliseconds.
