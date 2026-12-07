@@ -8,6 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 import webbrowser
 
+from maj.call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
 from maj.table import Table
 
 
@@ -15,9 +16,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--save', type=Path, default=Path('data/local/table.json'))
+    parser.add_argument(
+        '--policy',
+        choices=MATCH_POLICIES,
+        default=DEFAULT_OPPONENT,
+        help='Opponent for new games; resumed games keep their saved opponent',
+    )
     parser.add_argument('--open', action='store_true')
     args = parser.parse_args()
-    table = Table.load(args.save) if args.save.exists() else Table(secrets.randbits(64))
+    table = (
+        Table.load(args.save) if args.save.exists() else Table(secrets.randbits(64), args.policy)
+    )
     html = files('maj').joinpath('table.html').read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
@@ -60,7 +69,7 @@ def main():
                 if self.path == '/new':
                     if not table.game.done():
                         raise ValueError('Finish the current match first.')
-                    table = Table(secrets.randbits(64))
+                    table = Table(secrets.randbits(64), args.policy)
                 else:
                     table.choose(data['action'])
             except (KeyError, ValueError, TypeError) as exc:

@@ -6,7 +6,7 @@ import webbrowser
 from pathlib import Path
 
 from maj.agents import DrawDiscard, Shanten
-from maj.call_policy import CallPolicy, champion
+from maj.call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
 from maj.linear import LinearAgent
 from maj.efficiency import DiscardModel, PushFold, Ukeire
 from maj.replay import record, write_html
@@ -15,8 +15,8 @@ from maj.replay import record, write_html
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--seed', type=int, default=42)
-    parser.add_argument('--agents', nargs=4, choices=['shanten', 'draw-discard', 'linear', 'ukeire', 'discard-v1', 'push-fold', 'calls', 'calls-v2'],
-                        default=['calls-v2'] * 4, help='Policies in initial East, South, West, North order')
+    parser.add_argument('--agents', nargs=4, choices=['shanten', 'draw-discard', 'linear', 'ukeire', 'discard-v1', 'push-fold', *MATCH_POLICIES],
+                        default=[DEFAULT_OPPONENT] * 4, help='Policies in initial East, South, West, North order')
     parser.add_argument('--weights', type=Path,
                         default=Path(__file__).resolve().parents[1] / 'data/scores/rank-gradient.json',
                         help='Training output JSON for linear seats')
@@ -28,7 +28,7 @@ def main():
     policies = Path(__file__).resolve().parents[1] / 'data/policies'
     factories = {
         'draw-discard': DrawDiscard, 'shanten': Shanten, 'ukeire': Ukeire,
-        'calls': CallPolicy.load, 'calls-v2': champion,
+        **MATCH_POLICIES,
         'discard-v1': lambda: DiscardModel.from_checkpoint(policies / 'discard_v1.json'),
         'push-fold': lambda: PushFold.from_checkpoint(policies / 'push_fold.json'),
     }

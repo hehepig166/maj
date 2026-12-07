@@ -64,7 +64,7 @@ class CallPolicy(DiscardModel):
                 ranked.append((gain, value_pon, sum(t in (16, 52, 88) for t in meld), -i))
         return -max(ranked)[-1] if ranked else super().act(d)
 
-    def discard(self, d, candidates):
+    def discard_candidates(self, d, candidates):
         # Preserve open tanyao when it is the only established yaku route.
         if self.tanyao and d.own_melds and all(simple(t) for m in d.own_melds for t in m):
             outside = [i for i in candidates if not simple(d.legal[i].tile)]
@@ -79,7 +79,10 @@ class CallPolicy(DiscardModel):
             ]
             if safe:
                 candidates = safe
-        return super().discard(d, candidates)
+        return candidates
+
+    def discard(self, d, candidates):
+        return super().discard(d, self.discard_candidates(d, candidates))
 
 
 def refined(bonus_penalty, risk_penalty):
@@ -93,3 +96,13 @@ def refined(bonus_penalty, risk_penalty):
 def champion():
     params = json.loads((POLICIES / 'refined.json').read_text())
     return refined(**params)
+
+
+def hand_v1():
+    base = CallPolicy.load()
+    weights = DiscardModel.from_checkpoint(POLICIES / 'hand_v1.json').weights
+    return CallPolicy(weights, base.tanyao, base.value_gain)
+
+
+MATCH_POLICIES = {'calls': CallPolicy.load, 'calls-v2': champion, 'hand-v1': hand_v1}
+DEFAULT_OPPONENT = 'hand-v1'

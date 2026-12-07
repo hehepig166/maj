@@ -118,6 +118,8 @@ class Ukeire(Shanten):
 
 
 class DiscardModel(Shanten):
+    temperature = 0.5
+
     @classmethod
     def from_checkpoint(cls, path: Path):
         data = json.loads(path.read_text(encoding='utf8'))
@@ -140,7 +142,7 @@ class DiscardModel(Shanten):
         if self.rng is None:
             best = max(range(len(options)), key=lambda j: (scores[j], options[j][2]))
         else:
-            temperature = 0.5
+            temperature = self.temperature
             peak = max(scores)
             mass = [math.exp((s - peak) / temperature) for s in scores]
             total = sum(mass)

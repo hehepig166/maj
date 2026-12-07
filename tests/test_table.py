@@ -8,7 +8,8 @@ from maj.table import Table
 
 class TableTests(unittest.TestCase):
     def test_human_pause_private_view_and_restore(self):
-        table = Table(42)
+        self.assertEqual(Table(42).policy, 'hand-v1')
+        table = Table(42, policy='calls-v2')
         state = table.state()
         self.assertEqual(state, table.state())
         self.assertEqual(len(state['hand']), 14)
@@ -28,7 +29,7 @@ class TableTests(unittest.TestCase):
             self.assertEqual(restored.state(), table.state())
 
     def test_complete_human_driven_match(self):
-        table = Table(17)
+        table = Table(17, policy='calls-v2')
         policy = champion()
         while not table.game.done():
             table.choose(policy.act(observe(table.pending[0])))

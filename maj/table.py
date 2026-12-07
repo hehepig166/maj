@@ -7,13 +7,13 @@ from pathlib import Path
 from riichienv import ActionType as T
 from riichienv.convert import tid_to_mjai
 
-from .call_policy import CallPolicy, champion
+from .call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
 from .environment import engine, observe
 from .replay import action_label
 
 
 class Table:
-    def __init__(self, seed, policy='calls-v2'):
+    def __init__(self, seed, policy=DEFAULT_OPPONENT):
         self.seed = seed
         self.policy = policy
         self.id = secrets.token_hex(12)
@@ -24,11 +24,9 @@ class Table:
         self.advance()
 
     def opponent(self):
-        if self.policy == 'calls-v2':
-            return champion()
-        if self.policy == 'calls':
-            return CallPolicy.load()
-        raise ValueError('unknown saved opponent')
+        if self.policy not in MATCH_POLICIES:
+            raise ValueError('unknown saved opponent')
+        return MATCH_POLICIES[self.policy]()
 
     def advance(self, human=None):
         while not self.game.done():

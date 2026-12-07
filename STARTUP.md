@@ -27,7 +27,7 @@ uv run --locked python -m scripts.replay --seed 42 --agents discard-v1 shanten d
 
 Open the resulting HTML file in your browser, or include `--open` to launch it locally. On a training host, copy the single file to your desktop. The replay includes the table renderer, complete MJAI events, the decision trace and final standings.
 
-The four agent arguments are in initial East, South, West, North order. The default replay lineup uses four calls-v2 agents. Choose ukeire for a tile-efficiency opponent, push-fold for the fitted defensive challenger, or shanten for the original baseline. A linear seat loads the weights in `data/scores/rank-gradient.json`; pass `--weights PATH` to use another training output. Each invocation runs a new seeded match. Earlier score-only JSON files lack the moves needed for playback.
+The four agent arguments are in initial East, South, West, North order. The default replay lineup uses four hand-v1 agents. Choose ukeire for a tile-efficiency opponent, push-fold for the fitted defensive challenger, or shanten for the original baseline. A linear seat loads the weights in `data/scores/rank-gradient.json`; pass `--weights PATH` to use another training output. Each invocation runs a new seeded match. Earlier score-only JSON files lack the moves needed for playback.
 
 Use the arrows on the table to step by event, Space for autoplay, and the seat buttons to rotate the viewpoint. The side panel jumps between decisions, including passes, and shows all responding seats when multiple agents act at the same event. The replay contains all four hands for analysis. Each policy receives its ordinary seat-visible input during play.
 
@@ -61,4 +61,14 @@ uv run --locked python -m scripts.play --open
 
 You start in the East seat. Click a tile to discard or use the legal move buttons for calls, riichi and wins. The table pauses at each of your decisions. The browser receives your hand and public table information. Refreshing resumes the same turn. The local server saves each accepted choice to `data/local/table.json`; restart from the same directory to resume. Use `--port` and a different `--save` path for a separate table. At match end the standings include a button to start another hanchan.
 
-The three opponents run the frozen calls-v2 policy. They open for value honors or all simples and adjust discards against announced riichi. Generate a replay with `--agents calls-v2 calls-v2 calls-v2 calls-v2`. Reproduce selection with `python -m scripts.train_calls OUTPUT` followed by `python -m scripts.train_calls OUTPUT2 --refine` from the locked environment.
+New tables use hand-v1, trained on settled hand points and final placement. Use --policy calls-v2 for its predecessor. Resumed games keep their original opponents. They open for value honors or all simples and adjust discards against announced riichi. Generate a replay with `--agents calls-v2 calls-v2 calls-v2 calls-v2`. Reproduce selection with `python -m scripts.train_calls OUTPUT` followed by `python -m scripts.train_calls OUTPUT2 --refine` from the locked environment.
+
+## Reproduce the next discard experiments
+
+Run each command in the locked environment and give it a new output directory.
+
+```sh
+python -m scripts.train_waits data/rollouts/waits
+python -m scripts.train_risk data/rollouts/risk
+python -m scripts.train_hand_reward data/rollouts/hand-reward
+```
