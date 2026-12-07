@@ -72,10 +72,12 @@ function paint() {
   analysis.replaceChildren();
   for (const d of match.choices[step] || []) {
     const card = add(container,'div','','choice');
-    add(card,'span','Seat '+(d.seat+1)+' · '+match.agents[d.seat],'caption');
+    const player = d.policy ? (d.seat===0 && match.agents[0]==='You' ? 'You · '+d.policy : d.policy) : match.agents[d.seat];
+    const caption = 'Seat '+(d.seat+1)+' · '+player;
+    add(card,'span',caption,'caption');
     add(card,'strong',d.options[d.chosen]);
     if (byId('policy-panel').open) {
-      add(analysis,'h3','Seat '+(d.seat+1)+' · '+match.agents[d.seat],'policy-heading');
+      add(analysis,'h3',caption,'policy-heading');
       renderPolicyScores(analysis,d,'Played');
     }
 

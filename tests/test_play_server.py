@@ -53,5 +53,15 @@ class PlayServerTests(unittest.TestCase):
                         self.assertEqual(sorted(status for status, _ in results), [200, 409])
                         self.assertEqual(json.loads(request('/state')[1])['revision'], 1)
                         self.assertEqual(json.loads(save.read_text())['picks'], [0])
+                        self.assertIn('retreat-context', state['models'])
+                        switch = dict(id=state['id'], revision=1, policy='retreat-context')
+                        self.assertEqual(request('/model', dict(switch, policy='unknown'))[0], 400)
+                        self.assertEqual(request('/model', dict(switch, revision=0))[0], 409)
+                        status, body = request('/model', switch)
+                        switched = json.loads(body)
+                        self.assertEqual((status, switched['id'], switched['revision'], switched['policy']),
+                                         (200, state['id'], 2, 'retreat-context'))
+                        self.assertEqual(switched['ai_frames'], [])
+                        self.assertEqual(json.loads(save.read_text())['picks'], [0])
                 finally:
                     server.terminate()

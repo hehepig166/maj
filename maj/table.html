@@ -17,6 +17,11 @@
 <section id="hand-details" class="panel" aria-label="Hand score" hidden></section>
 </div>
 <aside class="panel">
+<section class="model-control">
+<label class="eyebrow" for="model">Opponent model</label>
+<select id="model" disabled aria-describedby="model-help"></select>
+<small id="model-help">All three opponents and your hints.</small>
+</section>
 <section id="decision"><div class="eyebrow" id="turn-label">Your turn</div><h2 id="prompt">Dealing…</h2>
 <div id="focus" aria-live="polite"></div><div id="playback-controls"></div></section>
 <section id="final" hidden><h2>Final standings</h2><div id="standings"></div><a class="control" href="/replay" target="_blank" rel="noopener">Review this match ↗</a><button class="control primary" id="again">Play another hanchan</button></section>
@@ -31,5 +36,5 @@
 </details>
 <details open><summary>Recent moves</summary><div id="history"></div></details>
 <details id="result-box"><summary>Hand results</summary><div id="results"></div></details>
-</aside></div><footer><span>Four-player South · <span id="policy"></span></span><a href="/tile-art.txt">Tile artwork credits</a></footer>
+</aside></div><footer><span>Four-player South</span><a href="/tile-art.txt">Tile artwork credits</a></footer>
 </main></body></html>

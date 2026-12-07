@@ -9,33 +9,43 @@ from riichienv.convert import tid_to_mjai
 
 from .call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
 from .environment import engine, observe
-from .replay import action_label, policy_decision, public_policy_decision, record
+from .replay import action_label, policy_decision, public_policy_decision
 
 
 class Table:
     def __init__(self, seed, policy=DEFAULT_OPPONENT):
         self.seed = seed
-        self.policy = policy
+        self.initial_policy = policy
+        self.policy_changes = []
+        self.choices = {}
         self.id = secrets.token_hex(12)
         self.picks = []
         self.acknowledged = 0
         self.review = None
         self.game = engine(seed)
         self.pending = self.game.reset(seed=seed)
-        self.agents = [None] + [self.opponent() for _ in range(3)]
-        self.advisor = self.opponent()
+        self._set_policy(policy)
         self.recent_policy = []
         self.policy_history = {}
         self.advance()
 
-    def opponent(self):
-        if self.policy not in MATCH_POLICIES:
-            raise ValueError('unknown saved opponent')
-        return MATCH_POLICIES[self.policy]()
+    def _set_policy(self, policy):
+        if not isinstance(policy, str) or policy not in MATCH_POLICIES:
+            raise ValueError('Unknown opponent model.')
+        factory = MATCH_POLICIES[policy]
+        advisor, *opponents = [factory() for _ in range(4)]
+        self.policy = policy
+        self.advisor = advisor
+        self.agents = [None, *opponents]
+
+    def switch_policy(self, policy):
+        if policy != self.policy:
+            self._set_policy(policy)
+            self.policy_changes.append(dict(revision=self.revision, policy=policy))
 
     @property
     def revision(self):
-        return len(self.picks) + self.acknowledged
+        return len(self.picks) + self.acknowledged + len(self.policy_changes)
 
     def advance(self, human=None, *, ai_frames=None):
         while not self.game.done():
@@ -43,19 +53,26 @@ class Table:
                 return
             moves = {}
             decisions = {}
+            log_start = len(self.game.mjai_log)
+            recorded = self.choices.setdefault(log_start - 1, [])
             for seat, raw in self.pending.items():
-                d = observe(raw, trace=seat != 0)
-                i = human if seat == 0 else self.agents[seat].act(d)
+                d = observe(raw, trace=True)
+                if seat == 0:
+                    d.trace.recommendation = self.advisor.act(d)
+                    i = human
+                else:
+                    i = self.agents[seat].act(d)
+                choice = dict(policy_decision(d, i), policy=self.policy)
+                recorded.append(choice)
                 moves[seat] = d.legal[i]
                 if seat != 0 and moves[seat].action_type != T.Pass:
-                    decisions[seat] = (d, i)
+                    decisions[seat] = choice
             # Capture the visible board before an opponent acts, even if the move ends the hand.
             if ai_frames is not None and any(
                 seat != 0 and move.action_type != T.Pass for seat, move in moves.items()
             ):
                 ai_frames.append(self.state(watching=True))
             winning_moves = {s: m for s, m in moves.items() if m.action_type in (T.Ron, T.Tsumo)}
-            log_start = len(self.game.mjai_log) if decisions else 0
             if winning_moves:
                 self._step_with_win(moves, winning_moves)
             else:
@@ -64,10 +81,10 @@ class Table:
                 for event_id, event in enumerate(self.game.mjai_log[log_start:], log_start):
                     seat = event.get('actor')
                     if seat in decisions and event['type'] == json.loads(moves[seat].to_mjai())['type']:
-                        d, i = decisions.pop(seat)
-                        self.policy_history[event_id] = policy_decision(d, i)
-                        public = public_policy_decision(self.policy_history[event_id])
-                        self.recent_policy.append(dict(public, event=event_id))
+                        choice = decisions.pop(seat)
+                        self.policy_history[event_id] = choice
+                        public = public_policy_decision(choice)
+                        self.recent_policy.append(dict(public, event=event_id, policy=self.policy))
                 self.recent_policy = self.recent_policy[-3:]
             if self.review is not None:
                 self.review['recent_policy'] = self.recent_policy.copy()
@@ -133,51 +150,57 @@ class Table:
         temp = path.with_suffix('.tmp')
         data = dict(version=2, policy=self.policy, seed=self.seed, id=self.id, picks=self.picks,
                     acknowledged=self.acknowledged)
+        if self.policy_changes:
+            data.update(version=3, initial_policy=self.initial_policy, policy_changes=self.policy_changes)
         temp.write_text(json.dumps(data), encoding='utf8')
         temp.replace(path)
 
     @classmethod
     def load(cls, path: Path):
         data = json.loads(path.read_text(encoding='utf8'))
-        if data['version'] not in (1, 2):
+        if data['version'] not in (1, 2, 3):
             raise ValueError('unknown save format')
-        table = cls(data['seed'], data['policy'])
+        table = cls(data['seed'], data.get('initial_policy', data['policy']))
         table.id = data['id']
-        for pick in data['picks']:
-            while table.review is not None:
-                table.next_hand()
-            table.choose(pick)
         if data['version'] == 1:
-            # Legacy games already advanced past earlier wins. Keep the final win visible.
+            # Legacy saves advanced through earlier wins automatically.
+            for pick in data['picks']:
+                while table.review is not None:
+                    table.next_hand()
+                table.choose(pick)
             while table.review is not None and not table.game.done():
                 table.next_hand()
-        else:
-            for _ in range(table.acknowledged, data['acknowledged']):
+            return table
+        # A revision counts a human move, a win acknowledgement, or a switch.
+        switches = data.get('policy_changes', [])
+        end = len(data['picks']) + data['acknowledged'] + len(switches)
+        for revision in range(end):
+            n = len(table.policy_changes)
+            if n < len(switches) and switches[n]['revision'] == revision:
+                table.switch_policy(switches[n]['policy'])
+            elif table.review is not None:
                 table.next_hand()
+            else:
+                table.choose(data['picks'][len(table.picks)])
+        if table.revision != end or table.policy != data['policy'] or table.policy_changes != switches:
+            raise ValueError('Saved model history could not be restored.')
         return table
 
     def finished_replay(self):
         if not self.game.done():
             raise ValueError('Finish the match to open its replay.')
-        picks = iter(self.picks)
-        advisor = self.opponent()
-
-        class Human:
-            def act(self, decision):
-                if decision.trace:
-                    decision.trace.recommendation = advisor.act(decision)
-                return next(picks)
-
-        replay = record(self.seed, [Human(), *(self.opponent() for _ in range(3))])
-        if replay['result']['scores'] != self.game.scores() or next(picks, None) is not None:
-            raise ValueError('Replay did not reproduce the saved result.')
-        replay['agents'] = ['You', self.policy, self.policy, self.policy]
-        replay['log'][0]['names'] = ['You', 'Right AI', 'Across AI', 'Left AI']
-        return replay
+        # Use the decisions made at the table, including the advisor in use
+        # on each human turn. Only completed matches expose all four hands.
+        log = self.game.mjai_log
+        log[0]['names'] = ['You', 'Right AI', 'Across AI', 'Left AI']
+        agents = log[0]['names'] if self.policy_changes else ['You', *([self.policy] * 3)]
+        result = dict(seed=self.seed, scores=self.game.scores(), ranks=self.game.ranks(),
+                      decisions=sum(map(len, self.choices.values())))
+        return dict(log=log, choices=self.choices, agents=agents, result=result)
 
     def state(self, *, watching=False):
         if self.review is not None:
-            return {**self.review, 'revision': self.revision}
+            return {**self.review, 'revision': self.revision, 'policy': self.policy}
         game = self.game
         done = game.done()
         state = dict(

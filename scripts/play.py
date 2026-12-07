@@ -23,7 +23,7 @@ def main():
         '--policy',
         choices=MATCH_POLICIES,
         default=DEFAULT_OPPONENT,
-        help='Opponent for new games; resumed games keep their saved opponent',
+        help='Initial opponent for a fresh table. Resumed games use the saved model.',
     )
     parser.add_argument('--open', action='store_true')
     args = parser.parse_args()
@@ -50,7 +50,9 @@ def main():
         if path == '/new':
             if not table.game.done() or table.review is not None:
                 raise ValueError('Finish the current match first.')
-            table = Table(secrets.randbits(64), args.policy)
+            table = Table(secrets.randbits(64), table.policy)
+        elif path == '/model':
+            table.switch_policy(data['policy'])
         elif path == '/next':
             table.next_hand(ai_frames=ai_frames)
         else:
@@ -85,7 +87,7 @@ def main():
             elif self.path == '/state':
                 with table_lock:
                     state = table.state()
-                self.reply(200, state)
+                self.reply(200, dict(state, models=list(MATCH_POLICIES)))
             elif urlsplit(self.path).path == '/policy-choices':
                 query = parse_qs(urlsplit(self.path).query)
                 requested = query.get('event', [])
@@ -108,7 +110,7 @@ def main():
             ):
                 return self.reply(403, {})
             if (
-                self.path not in ('/move', '/next', '/new')
+                self.path not in ('/move', '/next', '/new', '/model')
                 or self.headers.get_content_type() != 'application/json'
             ):
                 return self.reply(400, {})

@@ -284,7 +284,8 @@ async function showPolicy(s) {
   }
   for (const [i,redacted] of recent.entries()) {
     const d = (reveal && studyCache.get(redacted.event)) || redacted;
-    const title = names[d.seat]+' · '+d.options[d.chosen];
+    const model = redacted.policy && redacted.policy!==s.policy ? ' · '+redacted.policy : '';
+    const title = names[d.seat]+model+' · '+d.options[d.chosen];
     const inline = !s.hint && i===0;
     const section = inline ? box : add(box,'details','','policy-previous');
     if (!inline) {
@@ -307,7 +308,8 @@ function paint(s,events,watching) {
   playing = watching;
   displayedState = s;
   if (el('policy-panel').open) showPolicy(s);
-  document.getElementById('policy').textContent = s.policy;
+  model.value = s.policy;
+  model.disabled = busy || watching;
   drawBoard(s,events,watching);
   el('decision').hidden = s.done || !!s.winners; el('final').hidden = !s.done || !!s.winners;
   decision(s,events,watching);
@@ -346,14 +348,17 @@ function nextFrame() {
   frameStarted = performance.now();
   scheduleNextFrame();
 }
-function show({ai_frames = [], ...s}) {
+const model = el('model');
+model.onchange = ()=>post('/model',{policy:model.value});
+function show({ai_frames = [], models, ...s}) {
+  if (models) model.replaceChildren(...models.map(name=>new Option(name,name)));
   state = s;
   pendingFrames = ai_frames;
   nextFrame();
 }
 async function post(url,fields) {
   if(busy || playing) return;
-  busy=true; el('error').textContent='';
+  busy=true; model.disabled=true; el('error').textContent='';
   try {
     const old=state;
     const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
@@ -361,7 +366,11 @@ async function post(url,fields) {
     const s=await res.json();
     if(!res.ok) throw new Error(s.error || 'Move unavailable');
     show(s);
-  } catch(e) {el('error').textContent=e.message+' Reload to resume.';} finally {busy=false;}
+  } catch(e) {el('error').textContent=e.message+' Reload to resume.';} finally {
+    busy=false;
+    model.value=state.policy;
+    model.disabled=playing;
+  }
 }
 el('again').onclick=()=>post('/new',{});
 const pace = el('pace');

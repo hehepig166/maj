@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from riichienv import ActionType
-from maj.call_policy import champion, hand_v1
+from maj.call_policy import MATCH_POLICIES, champion, hand_v1
 from maj.environment import observe, play
 from maj.table import Table
 from tests.test_settlement import triple_ron_wall
@@ -35,6 +35,44 @@ class TableTests(unittest.TestCase):
             table.save(path)
             restored = Table.load(path)
             self.assertEqual(restored.state(), table.state())
+
+    def test_switch_preserves_turn_and_historical_model_scores(self):
+        table = Table(0)
+        table.choose(0)
+        before = table.state()
+        original_choices = {step: group.copy() for step, group in table.choices.items()}
+        table.switch_policy('retreat-context')
+        changed = table.state()
+        for key in ('id', 'hand_id', 'hand', 'actions', 'board_events', 'scores', 'recent_policy'):
+            self.assertEqual(changed[key], before[key])
+        self.assertEqual(changed['revision'], before['revision'] + 1)
+        self.assertEqual(changed['policy'], 'retreat-context')
+        self.assertEqual(changed['hint']['analysis']['temperature'],
+                         MATCH_POLICIES['retreat-context']().temperature)
+        table.switch_policy('retreat-context')
+        self.assertEqual(table.revision, changed['revision'])
+        while not table.review:
+            table.choose(table.state()['hint']['chosen'])
+        table.switch_policy('retreat-expert')
+        self.assertEqual(table.state()['policy'], 'retreat-expert')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'match.json'
+            table.save(path)
+            restored = Table.load(path)
+        self.assertEqual(restored.state(), table.state())
+        self.assertEqual(restored.choices, table.choices)
+        restored.next_hand()
+        while not restored.game.done():
+            if restored.review is not None:
+                restored.next_hand()
+            else:
+                restored.choose(restored.state()['hint']['chosen'])
+        replay = restored.finished_replay()
+        for step, group in original_choices.items():
+            self.assertEqual(replay['choices'][step][:len(group)], group)
+        self.assertEqual({d['policy'] for ds in replay['choices'].values() for d in ds},
+                         {'hand-v1','retreat-context','retreat-expert'})
+        self.assertEqual(replay['result']['scores'], restored.game.scores())
 
     def test_ai_delay_shows_each_board_before_the_move(self):
         table = Table(0, policy='hand-v1')
