@@ -7,3 +7,4 @@ data/rollouts/
 models/
 logs/
 data/replays/
+data/local/

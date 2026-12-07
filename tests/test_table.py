@@ -1,0 +1,42 @@
+import tempfile
+import unittest
+from pathlib import Path
+from maj.call_policy import champion
+from maj.environment import observe, play
+from maj.table import Table
+
+
+class TableTests(unittest.TestCase):
+    def test_human_pause_private_view_and_restore(self):
+        table = Table(42)
+        state = table.state()
+        self.assertEqual(state, table.state())
+        self.assertEqual(len(state['hand']), 14)
+        self.assertNotIn('seed', state)
+        self.assertNotIn('log', state)
+        self.assertNotIn('hands', state)
+        with self.assertRaises(ValueError):
+            table.choose(-1)
+        self.assertEqual(state, table.state())
+        for _ in range(8):
+            table.choose(champion().act(observe(table.pending[0])))
+        self.assertGreater(sum(map(len, table.state()['rivers'])), 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'table.json'
+            table.save(path)
+            restored = Table.load(path)
+            self.assertEqual(restored.state(), table.state())
+
+    def test_complete_human_driven_match(self):
+        table = Table(17)
+        policy = champion()
+        while not table.game.done():
+            table.choose(policy.act(observe(table.pending[0])))
+        state = table.state()
+        expected = play(17, [champion() for _ in range(4)])
+        self.assertTrue(state['done'])
+        self.assertEqual(state['scores'], expected['scores'])
+        self.assertEqual(state['ranks'], expected['ranks'])
+        self.assertTrue(state['outcomes'])
+        with self.assertRaises(ValueError):
+            table.choose(0)

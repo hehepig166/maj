@@ -1,0 +1,84 @@
+"""Serve a human-versus-AI table on localhost. Refreshing resumes the same match."""
+
+import argparse
+import json
+import secrets
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from importlib.resources import files
+from pathlib import Path
+import webbrowser
+
+from maj.table import Table
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--save', type=Path, default=Path('data/local/table.json'))
+    parser.add_argument('--open', action='store_true')
+    args = parser.parse_args()
+    table = Table.load(args.save) if args.save.exists() else Table(secrets.randbits(64))
+    html = files('maj').joinpath('table.html').read_bytes()
+
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self, code, body, content='application/json'):
+            data = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header('Content-Type', content)
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            if self.path == '/':
+                self.reply(200, html, 'text/html; charset=utf-8')
+            elif self.path == '/state':
+                self.reply(200, table.state())
+            else:
+                self.reply(404, {})
+
+        def do_POST(self):
+            nonlocal table
+            if (
+                self.headers.get('Origin', address) != address
+                or self.headers.get('Host') != address[7:]
+            ):
+                return self.reply(403, {})
+            if (
+                self.path not in ('/move', '/new')
+                or self.headers.get_content_type() != 'application/json'
+            ):
+                return self.reply(400, {})
+            try:
+                size = int(self.headers.get('Content-Length', '0'))
+                if not 0 < size < 1024:
+                    raise ValueError('Invalid move request.')
+                data = json.loads(self.rfile.read(size))
+                if data['id'] != table.id or data['revision'] != len(table.picks):
+                    return self.reply(409, {'error': 'The table has moved. Refresh to resume.'})
+                if self.path == '/new':
+                    if not table.game.done():
+                        raise ValueError('Finish the current match first.')
+                    table = Table(secrets.randbits(64))
+                else:
+                    table.choose(data['action'])
+            except (KeyError, ValueError, TypeError) as exc:
+                return self.reply(400, {'error': str(exc)})
+            table.save(args.save)
+            self.reply(200, table.state())
+
+        def log_message(self, fmt, *values):
+            pass
+
+    with HTTPServer(('127.0.0.1', args.port), Handler) as server:
+        address = f'http://127.0.0.1:{server.server_port}'
+        table.save(args.save)
+        print(address, flush=True)
+        if args.open:
+            webbrowser.open(address)
+        server.serve_forever()
+
+
+if __name__ == '__main__':
+    main()

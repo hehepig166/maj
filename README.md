@@ -2,6 +2,14 @@
 
 A Python environment for offline four-player riichi mahjong under Mahjong Soul ranked East–South rules. It runs seeded matches on CPU using RiichiEnv and supports rule-based and trainable agents. [Setup and commands](STARTUP.md)
 
+## Take a seat
+
+```sh
+uv run --locked python -m scripts.play --open
+```
+
+Play a ranked-rules hanchan against three local AIs. Refresh or restart the server to resume your saved match.
+
 ## Watch a match
 
 ```sh
