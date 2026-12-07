@@ -12,6 +12,9 @@ class TableTests(unittest.TestCase):
         table = Table(42, policy='calls-v2')
         state = table.state()
         self.assertEqual(state, table.state())
+        with self.assertRaises(ValueError):
+            table.finished_replay()
+        self.assertEqual(state['tiles_left'], 69)
         self.assertEqual(len(state['hand']), 14)
         self.assertNotIn('seed', state)
         self.assertNotIn('log', state)
@@ -39,5 +42,10 @@ class TableTests(unittest.TestCase):
         self.assertEqual(state['scores'], expected['scores'])
         self.assertEqual(state['ranks'], expected['ranks'])
         self.assertTrue(state['outcomes'])
+        replay = table.finished_replay()
+        self.assertEqual(replay['result']['scores'], state['scores'])
+        self.assertEqual(replay['result']['ranks'], state['ranks'])
+        self.assertEqual(replay['agents'][0], 'You')
+        self.assertTrue(all(e['kind'] != 'tsumo' for e in state['board_events']))
         with self.assertRaises(ValueError):
             table.choose(0)

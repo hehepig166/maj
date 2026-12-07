@@ -1,0 +1,227 @@
+'use strict';
+const el = id => document.getElementById(id);
+const names = ['You', 'Right AI', 'Across AI', 'Left AI'];
+const winds = ['East', 'South', 'West', 'North'];
+const honors = ['E', 'S', 'W', 'N', 'P', 'F', 'C'];
+const honorNames = [...winds, 'White dragon', 'Green dragon', 'Red dragon'];
+const suits = {m: 'characters', p: 'circles', s: 'bamboo'};
+const numbers = new Intl.NumberFormat('en-US');
+let state, selected = null, busy = false, playback = 0;
+let playing = false;
+
+function add(parent, tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (cls) node.className = cls;
+  parent.append(node);
+  return node;
+}
+function pretty(t) {
+  if (t === 'back') return 'Concealed tile';
+  const i = honors.indexOf(t);
+  return i >= 0 ? honorNames[i] : (t.endsWith('r') ? 'Red ' : '') + t[0] + ' ' + suits[t[1]];
+}
+function tile(parent, t, button = false) {
+  const node = add(parent, button ? 'button' : 'span', '', 'tile');
+  const honor = honors.indexOf(t);
+  const column = t === 'back' ? 7 : honor >= 0 ? honor : t.endsWith('r') ? 0 : Number(t[0]);
+  const row = t === 'back' || honor >= 0 ? 3 : 'mps'.indexOf(t[1]);
+  node.style.setProperty('--x', (100 * column / 9) + '%');
+  node.style.setProperty('--y', (100 * row / 3) + '%');
+  if (t === 'back') node.classList.add('back');
+  node.title = pretty(t);
+  node.setAttribute('aria-label', node.title);
+  if (!button) node.setAttribute('role', 'img');
+  return node;
+}
+const verbs = {dahai:'discarded', pon:'called pon', chi:'called chi', reach:'declared riichi',
+  ankan:'declared a concealed kan', kakan:'added a kan', daiminkan:'called kan'};
+function moveText(a) { return names[a.actor] + ' ' + verbs[a.kind]; }
+function row(parent, left, right) {
+  const line = add(parent, 'div', '', 'row');
+  add(line, 'span', left); add(line, 'span', right);
+}
+
+// Reconstruct visible rivers and melds in order so a called tile leaves its river.
+function layout(events) {
+  const seats = Array.from({length: 4}, () => ({river: [], melds: [], markNext: false, ready:false}));
+  for (const a of events) {
+    const seat = seats[a.actor];
+    if (a.kind === 'dahai') {
+      seat.river.push({...a, sideways:seat.markNext}); seat.markNext = false;
+    } else if (a.kind === 'reach') {
+      seat.markNext = true; seat.ready = true;
+    } else if (a.kind === 'ankan') {
+      const exposed = a.consumed.slice().sort((x,y) => Number(x.endsWith('r')) - Number(y.endsWith('r')));
+      seat.melds.push({tiles:['back', exposed.at(-1), exposed[1], 'back'], called:-1, kind:a.kind});
+    } else if (a.kind === 'kakan') {
+      const meld = seat.melds.find(m => m.kind === 'pon' && m.tiles[0][0] === a.tile[0] &&
+        m.tiles[0][1] === a.tile[1]);
+      if (meld) { meld.extra = a.tile; meld.kind = 'kakan'; }
+    } else if (a.consumed && a.target !== undefined) {
+      const river = seats[a.target].river;
+      const removed = river.pop();
+      if (removed?.sideways) seats[a.target].markNext = true;
+      const from = (a.target - a.actor + 4) % 4;
+      const called = from === 3 ? 0 : from === 2 ? 1 : a.consumed.length;
+      const tiles = a.consumed.slice();
+      tiles.splice(called, 0, a.tile);
+      seat.melds.push({tiles, called, kind:a.kind});
+    }
+  }
+  return seats;
+}
+function meld(parent, m) {
+  const group = add(parent, 'div', '', 'meld');
+  group.setAttribute('aria-label', m.kind);
+  m.tiles.forEach((t,i) => {
+    if (i !== m.called) return tile(group,t);
+    const turned = add(group, 'span', '', 'sideways');
+    tile(turned, t);
+    if (m.extra) tile(turned, m.extra).classList.add('stacked');
+  });
+}
+function drawBoard(s, events, watching) {
+  const seats = layout(events);
+  const latest = events.at(-1);
+  el('rivers').replaceChildren(); el('rails').replaceChildren();
+  const legal = new Map(s.actions.flatMap((a,i) => a.hand == null ? [] : [[a.hand,i]]));
+  seats.forEach((seat,i) => {
+    const river = add(el('rivers'), 'div', '', 'river r'+i);
+    river.setAttribute('aria-label', names[i] + ' discards');
+    for (const a of seat.river) {
+      const n = tile(river, a.tile);
+      if (a.sideways) n.classList.add('riichi');
+      if (latest?.id === a.id) n.classList.add('last');
+    }
+    const rail = add(el('rails'), 'div', '', 'rail rail-'+i);
+    const label = add(rail, 'div', '', 'seat-meta');
+    add(label,'span',winds[(i-s.dealer+4)%4]+' · '+names[i]);
+    add(label,'span',numbers.format(s.scores[i]),'points');
+    if (seat.ready) add(label,'span','Riichi','ready');
+    const hand = add(rail, 'div', '', 'concealed');
+    if (i === 0) {
+      hand.id = 'hand';
+      s.hand.forEach(({tile:t,drawn},j) => {
+        const n = tile(hand,t,true);
+        n.disabled = watching || s.done || !legal.has(j);
+        if (drawn) n.classList.add('drawn');
+        n.classList.toggle('selected', selected === j);
+        n.setAttribute('aria-pressed', selected === j);
+        n.onclick = () => {
+          if (selected === j) return post('/move', {action:legal.get(j)});
+          selected = j;
+          for (const [k,b] of Array.from(hand.children).entries()) {
+            b.classList.toggle('selected',k===j); b.setAttribute('aria-pressed',k===j);
+          }
+          decision(s,events,false);
+        };
+      });
+    } else {
+      hand.setAttribute('aria-label', names[i] + ' concealed hand');
+      hand.setAttribute('aria-hidden','true');
+      for (let k=0; k<13-3*seat.melds.length; k++) tile(hand,'back');
+    }
+    const zone = add(rail, 'div', '', 'meld-zone');
+    zone.setAttribute('aria-label', names[i]+' exposed melds');
+    seat.melds.forEach(m => meld(zone, m));
+  });
+}
+function button(parent, text, callback, primary = false) {
+  const b = add(parent,'button',text,'control'+(primary?' primary':''));
+  b.onclick = callback;
+  return b;
+}
+function decision(s,events,watching) {
+  const last = events.at(-1);
+  el('actions').replaceChildren(); el('focus').replaceChildren();
+  if (s.done) return;
+  const cuts = s.actions.some(a=>a.hand !== null);
+  el('turn-label').textContent = watching ? 'At the table' : 'Your turn';
+  el('prompt').textContent = watching ? 'Opponents are playing' : cuts ? 'Choose a discard' : 'Respond to the table';
+  if (selected !== null) {
+    const t = s.hand[selected].tile;
+    tile(el('focus'),t); add(el('focus'),'span',pretty(t));
+    const i = s.actions.findIndex(a=>a.hand===selected);
+    button(el('actions'),'Discard '+t,()=>post('/move',{action:i}),true);
+  } else if (last) {
+    if (last.tile) tile(el('focus'),last.tile);
+    add(el('focus'),'span',moveText(last)+(last.tile?' · '+pretty(last.tile):''));
+  } else {
+    add(el('focus'),'span','Select a tile in your hand.');
+  }
+  if (watching) {
+    button(el('actions'),'Skip to my turn',()=>{playback++; paint(s,s.board_events,false);});
+    return;
+  }
+  s.actions.forEach((a,i)=>{
+    if (a.hand !== null) return;
+    const title = ({pass:'Pass',pon:'Pon',chi:'Chi',daiminkan:'Open kan',ankan:'Closed kan',
+      kakan:'Added kan',riichi:'Riichi',ron:'Ron',tsumo:'Tsumo',kyushukyuhai:'Abortive draw'})[a.kind] || a.label;
+    const b=button(el('actions'),title,()=>post('/move',{action:i}),a.kind==='ron'||a.kind==='tsumo');
+    b.setAttribute('aria-label',a.label);
+    for(const t of a.tiles) tile(b,t);
+  });
+}
+function paint(s,events,watching) {
+  playing = watching;
+  document.getElementById('policy').textContent = s.policy;
+  el('round').textContent = winds[s.wind]+' '+s.number;
+  el('remaining').textContent = s.done ? 'Match complete' : s.tiles_left+' tiles left';
+  el('counters').textContent = s.honba+' honba · '+s.sticks+' sticks';
+  el('dora').replaceChildren(); s.indicators.forEach(t=>tile(el('dora'),t));
+  drawBoard(s,events,watching);
+  el('decision').hidden = s.done; el('final').hidden = !s.done;
+  decision(s,events,watching);
+  el('history').replaceChildren();
+  for (const a of events.slice(-5).reverse()) row(el('history'),moveText(a),a.tile?pretty(a.tile):'');
+  if (!events.length) add(el('history'),'small','No discards yet.');
+  el('results').replaceChildren();
+  for (const r of s.outcomes.slice().reverse()) {
+    const outcome = r.kind==='hora' ? names[r.actor]+(r.actor===r.target?' tsumo':' ron') : 'Draw';
+    const points=r.deltas[0]; row(el('results'),r.hand+' · '+outcome,(points>=0?'+':'')+numbers.format(points));
+  }
+  if (!s.outcomes.length) add(el('results'),'small','First hand in progress.');
+  if (s.done) {
+    el('standings').replaceChildren();
+    s.ranks.map((rank,i)=>({rank,i})).sort((a,b)=>a.rank-b.rank).forEach(({rank,i})=>
+      row(el('standings'),rank+'. '+names[i],numbers.format(s.scores[i])));
+  }
+}
+async function show(s,old) {
+  const token = ++playback;
+  state = s; selected = null;
+  const delay=Number(el('pace').value);
+  if (old && delay && !s.done && old.hand_id === s.hand_id) {
+    const seen=old.board_events.at(-1)?.id ?? -1;
+    const steps=s.board_events.map((a,i)=>[a,i]).filter(([a])=>a.id>seen && a.actor!==0);
+    for(const [,i] of steps) {
+      if(token!==playback) return;
+      paint(s,s.board_events.slice(0,i+1),true);
+      await new Promise(resolve=>setTimeout(resolve,delay));
+    }
+  }
+  if(token===playback) paint(s,s.board_events,false);
+}
+async function post(url,fields) {
+  if(busy || playing) return;
+  busy=true; el('error').textContent='';
+  try {
+    const old=state;
+    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id:old.id,revision:old.revision,...fields})});
+    const s=await res.json();
+    if(!res.ok) throw new Error(s.error || 'Move unavailable');
+    void show(s,old);
+  } catch(e) {el('error').textContent=e.message+' Reload to resume.';} finally {busy=false;}
+}
+el('again').onclick=()=>post('/new',{});
+try {
+  const pace=localStorage.getItem('maj-table-pace');
+  if(['0','650','1200'].includes(pace)) el('pace').value=pace;
+} catch {}
+el('pace').onchange=()=>{
+  try {localStorage.setItem('maj-table-pace',el('pace').value);} catch {}
+  if(playing && el('pace').value==='0'){playback++;paint(state,state.board_events,false);}
+};
+fetch('/state').then(r=>r.json()).then(s=>show(s,null)).catch(()=>{el('error').textContent='Could not load this table. Reload to resume.'});

@@ -9,7 +9,7 @@ from riichienv.convert import tid_to_mjai
 
 from .call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
 from .environment import engine, observe
-from .replay import action_label
+from .replay import action_label, record
 
 
 class Table:
@@ -68,6 +68,22 @@ class Table:
             table.choose(i)
         return table
 
+    def finished_replay(self):
+        if not self.game.done():
+            raise ValueError('Finish the match to open its replay.')
+        picks = iter(self.picks)
+
+        class Human:
+            def act(self, decision):
+                return next(picks)
+
+        replay = record(self.seed, [Human(), *(self.opponent() for _ in range(3))])
+        if replay['result']['scores'] != self.game.scores() or next(picks, None) is not None:
+            raise ValueError('Replay did not reproduce the saved result.')
+        replay['agents'] = ['You', self.policy, self.policy, self.policy]
+        replay['log'][0]['names'] = ['You', 'Right AI', 'Across AI', 'Left AI']
+        return replay
+
     def state(self):
         game = self.game
         done = game.done()
@@ -81,12 +97,19 @@ class Table:
         )
         last_hand = None
         outcomes = []
-        recent = []
-        for e in game.mjai_log:
+        board_events = []
+        tiles_left = 70
+        hand_id = 0
+        for event_id, e in enumerate(game.mjai_log):
             kind = e['type']
             if kind == 'start_kyoku':
+                last_deal = e
                 last_hand = f"{e['bakaze']}{e['kyoku']} · {e['honba']} honba"
-                recent = []
+                board_events = []
+                hand_id = event_id
+                tiles_left = 70
+            elif kind == 'tsumo':
+                tiles_left -= 1
             elif kind in ('hora', 'ryukyoku'):
                 outcomes.append(
                     dict(
@@ -99,9 +122,31 @@ class Table:
                     )
                 )
             elif kind in ('dahai', 'reach', 'pon', 'chi', 'ankan', 'kakan', 'daiminkan'):
-                recent.append(dict(actor=e['actor'], kind=kind, tile=e.get('pai')))
-        state.update(outcomes=outcomes, recent=recent[-8:])
+                public = dict(id=event_id, actor=e['actor'], kind=kind, tile=e.get('pai'))
+                if 'consumed' in e:
+                    public['consumed'] = e['consumed']
+                if 'target' in e:
+                    public['target'] = e['target']
+                board_events.append(public)
+        state.update(
+            outcomes=outcomes,
+            recent=board_events[-8:],
+            hand_id=hand_id,
+            board_events=board_events,
+            tiles_left=tiles_left,
+        )
         if done:
+            state.update(
+                wind={'E': 0, 'S': 1, 'W': 2, 'N': 3}[last_deal['bakaze']],
+                number=last_deal['kyoku'],
+                dealer=last_deal['oya'],
+                honba=last_deal['honba'],
+                sticks=0,
+                riichi=game.riichi_declared,
+                indicators=[tid_to_mjai(t) for t in game.dora_indicators],
+                hand=[dict(tile=tid_to_mjai(t), drawn=False) for t in sorted(game.hands[0])],
+                actions=[],
+            )
             return state
         raw = self.pending[0]
         d = observe(raw)
@@ -124,6 +169,8 @@ class Table:
             actions=[
                 dict(
                     label=action_label(d, a),
+                    kind=str(a.action_type).split('.')[-1].lower(),
+                    tiles=[tile(t) for t in a.consume_tiles] if a.consume_tiles else [],
                     hand=ordered.index(a.tile) if a.action_type == T.Discard else None,
                 )
                 for a in d.legal

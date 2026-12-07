@@ -9,6 +9,7 @@ from pathlib import Path
 import webbrowser
 
 from maj.call_policy import DEFAULT_OPPONENT, MATCH_POLICIES
+from maj.replay import replay_html
 from maj.table import Table
 
 
@@ -27,7 +28,14 @@ def main():
     table = (
         Table.load(args.save) if args.save.exists() else Table(secrets.randbits(64), args.policy)
     )
-    html = files('maj').joinpath('table.html').read_bytes()
+    package = files('maj')
+    assets = {
+        '/': ('table.html', 'text/html; charset=utf-8'),
+        '/table.css': ('table.css', 'text/css; charset=utf-8'),
+        '/table.js': ('table.js', 'text/javascript; charset=utf-8'),
+        '/tiles.png': ('assets/tiles.png', 'image/png'),
+        '/tile-art.txt': ('assets/tile-art.txt', 'text/plain; charset=utf-8'),
+    }
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, code, body, content='application/json'):
@@ -40,8 +48,15 @@ def main():
             self.wfile.write(data)
 
         def do_GET(self):
-            if self.path == '/':
-                self.reply(200, html, 'text/html; charset=utf-8')
+            if self.path in assets:
+                filename, mime = assets[self.path]
+                self.reply(200, package.joinpath(filename).read_bytes(), mime)
+            elif self.path == '/replay':
+                if not table.game.done():
+                    return self.reply(409, {'error': 'Finish the match to open its replay.'})
+                self.reply(
+                    200, replay_html(table.finished_replay()).encode(), 'text/html; charset=utf-8'
+                )
             elif self.path == '/state':
                 self.reply(200, table.state())
             else:

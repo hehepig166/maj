@@ -1,66 +1,25 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Riichi table · maj</title>
-<style>
-:root{color-scheme:light;--felt:#174c40;--paper:#f5f2e7;--ink:#1b332c;--gold:#e5c887}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.4 system-ui,sans-serif}main{width:min(1180px,100%);margin:auto;padding:18px clamp(10px,3vw,36px) 40px}header{display:flex;align-items:baseline;gap:15px;border-top:4px solid var(--felt);padding:14px 0}h1,h2,p{margin:0}h1{font:normal clamp(30px,4vw,48px)/1.1 Georgia,serif;letter-spacing:-.04em}h2{font:normal 22px Georgia,serif}.meta,small{font-size:13px;color:#56665e}.table{background:radial-gradient(ellipse at center,#22624e,var(--felt) 62%,#143c34);color:#fff8e6;border:6px solid #204438;border-radius:14px;padding:13px;box-shadow:0 3px 8px #1b332c24}.grid{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-areas:". across ." "left center right" ". you .";gap:7px;align-items:center}.seat{border-top:1px solid #ffffff42;align-self:start;min-width:0;padding:6px 1px}.seat b{font-weight:600}.score{color:#e5c887;margin-left:7px;font-variant-numeric:tabular-nums}.river{display:grid;grid-template-columns:repeat(6,max-content);gap:2px;margin-top:5px;min-height:25px}.meld{display:inline-flex;gap:1px;margin:4px 5px 0 0}.center{grid-area:center;justify-self:center;text-align:center;background:#113a32;border:1px solid #c4b78066;padding:12px 16px;border-radius:8px}.center strong{display:block;font:normal 28px Georgia,serif}.center small{display:block;color:#d6dfcb}.indicators{margin:6px 0;display:flex;align-items:center;justify-content:center;gap:3px}.tile{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0;vertical-align:middle;font:700 22px/1 system-ui,sans-serif;background:linear-gradient(130deg,#fffef6,#eee8d8);color:#1e372e;border:1px solid #b9b8a7;border-bottom:3px solid #b3986b;border-radius:4px;width:36px;height:49px;padding:2px}.tile i{font:normal 9px/1.2 system-ui,sans-serif;color:inherit}.p{color:#1f5684}.s{color:#176049}.m,.C{color:#853830}.F{color:#087451}.red{color:#bc251e;background:#fff4dc}.river .tile,.meld .tile,.indicators .tile{width:24px;height:33px;font-size:15px;border-bottom-width:2px}.river .tile i,.meld .tile i,.indicators .tile i{font-size:8px}.rack{margin-top:14px;padding:15px 4px 3px;border-top:1px solid #ffffff48}.rack .tile{width:clamp(29px,4.4vw,52px);height:clamp(43px,6vw,67px);font-size:clamp(21px,3vw,31px);transition:transform .12s}.rack .tile i{font-size:11px}.tiles{display:flex;flex-wrap:wrap;gap:2px;margin:9px 0}.rack button:enabled:hover,.rack button:focus-visible{transform:translateY(-6px);outline:3px solid var(--gold)}button{cursor:pointer}.tile:disabled{cursor:default;opacity:1}.drawn{margin-left:8px}.button{border:1px solid #a5b6a5;color:var(--ink);background:#fffced;padding:8px 14px;border-radius:6px;font:600 14px system-ui;margin:3px}.actions{display:flex;flex-wrap:wrap}.below{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:20px}.history{margin-top:7px;font-size:14px}.notice{color:#a22c26;font-weight:650}.flag{color:#ffcc9b;margin-left:6px}.final{margin:18px 0}.result{padding:5px 0;border-bottom:1px solid #dddacb}.last{outline:2px solid #eac776;outline-offset:-1px}.empty{display:none}@media(max-width:800px){.grid{grid-template-columns:1fr 1fr;grid-template-areas:"center across" "left right" "you you"}.seat{padding:4px 0}.center{width:100%;padding:6px}.river{min-height:18px}.below{grid-template-columns:1fr}.table{padding:8px}.rack .tile{width:clamp(24px,5.8vw,42px);height:clamp(37px,8.4vw,59px)}header{flex-wrap:wrap}.rack{padding-top:8px}.drawn{margin-left:4px}}
-</style></head><body><main><header><h1>Riichi table</h1><span class="meta" id="format">Four-player South</span></header><p id="error" class="notice" role="alert"></p><section id="table" class="table">
-<div class="grid"><div class="center" id="center"></div></div>
-<div class="rack"><strong id="prompt">Dealing…</strong><div class="tiles" id="hand"></div><div class="actions" id="actions"></div></div></section>
-<div id="final" class="final"></div><div class="below"><section><h2>Last actions</h2><div id="history" class="history"></div></section><section><h2>Hand results</h2><div class="history" id="results"></div></section></div></main>
-<script>
-'use strict';
-const el=id=>document.getElementById(id);
-const winds=['East','South','West','North'], names=['You','Right AI','Across AI','Left AI'];
-const add=(parent,tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n};
-const honors={E:'東',S:'南',W:'西',N:'北',P:'白',F:'發',C:'中'};
-const suits={m:'萬',p:'筒',s:'索'};
-let state,busy=false;
-function tile(parent,value,button=false){
- const n=add(parent,button?'button':'span','', 'tile '+(value[1]||value)+(value.endsWith('r')?' red':''));
- const glyph=honors[value]||value[0];add(n,'span',glyph);
- add(n,'i',suits[value[1]]?suits[value[1]]+' '+value:value);
- n.title=value;n.setAttribute('aria-label',value);return n;
-}
-function describe(a){
- const verbs={dahai:'discarded',pon:'called pon on',chi:'called chi on',reach:'declared riichi',ankan:'declared closed kan',kakan:'added to a kan',daiminkan:'called kan on'};
- return names[a.actor]+' '+verbs[a.kind]+(a.tile?' '+a.tile:'');
-}
-function render(s){
- state=s;el('format').textContent='Four-player South · '+(s.policy==='calls-v2'?'Call policy v2':'Call policy v1');
- document.querySelectorAll('.seat').forEach(n=>n.remove());
- for(const id of ['center','hand','actions','final','history','results'])el(id).replaceChildren();
- el('table').hidden=s.done;
- for(const a of s.recent.slice().reverse())add(el('history'),'div',describe(a));
- for(const r of s.outcomes.slice().reverse()){
-   const description=r.kind==='hora'?(r.actor===r.target?names[r.actor]+' · tsumo':names[r.actor]+' · ron from '+names[r.target]):'Draw · '+(r.reason||'');
-   const change=r.deltas[0];add(el('results'),'div',r.hand+' · '+description+' · You '+(change>=0?'+':'')+change.toLocaleString('en-US'),'result');
- }
- if(!s.outcomes.length)add(el('results'),'small','First hand in progress');
- if(s.done){
-   add(el('final'),'h2','Final standings');
-   s.ranks.map((rank,i)=>({rank,i})).sort((a,b)=>a.rank-b.rank).forEach(({rank,i})=>add(el('final'),'div',rank+'. '+names[i]+' · '+s.scores[i].toLocaleString('en-US'),'result'));
-   add(el('final'),'button','Play another hanchan','button').onclick=()=>post('/new',{});return;
- }
- add(el('center'),'strong',winds[s.wind]+' '+s.number);
- add(el('center'),'small',s.honba+' honba · '+s.sticks+' riichi sticks');
- const indic=add(el('center'),'div','','indicators');for(const t of s.indicators)tile(indic,t);
- add(el('center'),'small','Dora indicators');
- for(let i=0;i<4;i++){
-  const block=add(document.querySelector('.grid'),'div','','seat');block.style.gridArea=['you','right','across','left'][i];
-  add(block,'b',winds[(i-s.dealer+4)%4]+' · '+names[i]);add(block,'span',s.scores[i].toLocaleString('en-US'),'score');if(s.riichi[i])add(block,'span','Riichi','flag');
-  const river=add(block,'div','','river');s.rivers[i].forEach((t,j)=>{const n=tile(river,t);if(s.recent.at(-1)?.kind==='dahai' && s.recent.at(-1).actor===i && j===s.rivers[i].length-1)n.classList.add('last')});
-  s.melds[i].forEach(m=>{const g=add(block,'div','','meld');m.forEach(t=>tile(g,t))});
- }
- const legal=new Map();s.actions.forEach((a,i)=>{if(a.hand!==null)legal.set(a.hand,i)});
- el('prompt').textContent=legal.size?'Your hand · choose a discard':'Your hand · choose a move';
- s.hand.forEach(({tile:t,drawn},j)=>{const n=tile(el('hand'),t,true);n.disabled=!legal.has(j);if(drawn)n.classList.add('drawn');if(legal.has(j))n.onclick=()=>post('/move',{action:legal.get(j)})});
- s.actions.forEach((a,i)=>{if(a.hand===null)add(el('actions'),'button',a.label,'button').onclick=()=>post('/move',{action:i})});
-}
-async function post(url,fields){
- if(busy)return;busy=true;el('error').textContent='';
- try{const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:state.id,revision:state.revision,...fields})});
- const s=await res.json();if(!res.ok)throw new Error(s.error||'Move unavailable');render(s)}
- catch(e){el('error').textContent=e.message+' · Reload the page to resume.'}finally{busy=false}
-}
-fetch('/state').then(r=>r.json()).then(render).catch(()=>{el('error').textContent='Could not load this table. Reload to resume.'});
-</script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live table · maj</title><link rel="stylesheet" href="/table.css">
+<script src="/table.js" defer></script>
+</head>
+<body><main>
+<header><h1>Live table</h1><span>Four-player South <b>·</b> <span id="policy"></span></span></header>
+<p id="error" role="alert"></p>
+<div class="workspace">
+<section id="table" aria-label="Four-seat mahjong table"><div class="felt">
+<div id="dora-box"><span>Dora indicators</span><div id="dora"></div></div>
+<div id="center"><strong id="round"></strong><span id="remaining"></span><small id="counters"></small></div>
+<div id="rivers"></div><div id="rails"></div>
+</div></section>
+<aside class="panel">
+<section id="decision"><div class="eyebrow" id="turn-label">Your turn</div><h2 id="prompt">Dealing…</h2>
+<div id="focus" aria-live="polite"></div><div id="actions"></div></section>
+<section id="final" hidden><h2>Final standings</h2><div id="standings"></div><a class="control" href="/replay" target="_blank" rel="noopener">Review this match ↗</a><button class="control primary" id="again">Play another hanchan</button></section>
+<section><label class="eyebrow" for="pace">Opponent pace</label><select id="pace"><option value="1200">Relaxed</option><option value="650">Normal</option><option value="0">Instant</option></select></section>
+<details open><summary>Recent moves</summary><div id="history"></div></details>
+<details id="result-box"><summary>Hand results</summary><div id="results"></div></details>
+</aside></div><footer><a href="/tile-art.txt">Tile artwork credits</a></footer>
+</main></body></html>

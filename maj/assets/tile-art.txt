@@ -1,0 +1,23 @@
+RiichiEnv 0.4.11 labelled tile atlas, reproduced without changes.
+
+## Tile artwork — CC BY-SA 4.0
+
+The kanji in `riichienv-ui/assets/tile-art/tiles.png` are derived from the lower
+two rows of **Kanji var mj.svg** by **Cangjie6**. The upstream file history also
+credits revisions by **Wj654cj86** and **Smasongarrison**.
+
+Source: https://commons.wikimedia.org/wiki/File:Kanji_var_mj.svg
+
+License: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes by RiichiEnv: extracted the glyph paths, recolored, translated and
+scaled them, and rasterized the result into the tile atlas. These notices retain the attribution
+and modification history recorded during the artwork's creation.
+
+The modified glyph artwork and resulting tile atlas are distributed under
+CC BY-SA 4.0. The same attribution applies when that artwork is embedded in
+viewer bundles or reproduced in screenshots and comparison images. This does
+not change the license of the application code. The artwork is provided without
+warranties; see Section 5 of the license:
+https://creativecommons.org/licenses/by-sa/4.0/legalcode.en#s5

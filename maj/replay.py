@@ -45,7 +45,12 @@ def record(seed: int, agents: Sequence[Agent]) -> dict:
 
 
 def write_html(replay: dict, path: Path) -> None:
-    """Bundle the locked RiichiEnv renderer and its notices into one local file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(replay_html(replay), encoding='utf-8')
+
+
+def replay_html(replay: dict) -> str:
+    """Bundle the locked RiichiEnv renderer and its notices into one local document."""
     assets = files('riichienv.visualizer').joinpath('assets')
     bundle = gzip.decompress(assets.joinpath('viewer.js.gz').read_bytes()).decode()
     # A literal end tag in an embedded script would terminate the element.
@@ -53,6 +58,4 @@ def write_html(replay: dict, path: Path) -> None:
     browser_data = {**replay, 'result': {**replay['result'], 'seed': str(replay['result']['seed'])}}
     payload = json.dumps(browser_data, separators=(',', ':')).replace('<', r'\u003c')
     template = files('maj').joinpath('replay.html').read_text(encoding='utf-8')
-    document = template.replace('/* VIEWER_BUNDLE */', bundle).replace('<!-- MATCH_DATA -->', payload)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(document, encoding='utf-8')
+    return template.replace('/* VIEWER_BUNDLE */', bundle).replace('<!-- MATCH_DATA -->', payload)
