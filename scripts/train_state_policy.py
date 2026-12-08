@@ -17,6 +17,7 @@ import torch
 from torch.nn.utils import parameters_to_vector, vector_to_parameters
 
 from maj.environment import engine, run_match
+from maj.placement_reward import load_predictor
 from maj.state_scorer import ResidualScorer, StatePolicy, loss_for_game
 from scripts.fit_deal_in_penalty import count_outcomes
 from scripts.train_wait_scaling import frozen, read, reconcile, write_json
@@ -42,11 +43,11 @@ def worker_network():
 
 
 def play_training_game(job):
-    cell, weights, temp, wall, seat, names=job
+    cell, weights, temp, wall, seat, names, placement=job
     net=worker_network()
     vector_to_parameters(torch.from_numpy(weights.copy()),net.parameters())
     net.zero_grad(set_to_none=True)
-    actor=StatePolicy.create(net,cell,temp,2*wall)
+    actor=StatePolicy.create(net,'V' if cell=='G' else cell,temp,2*wall)
     seats=[frozen(name) for name in names]
     seats.insert(seat,actor)
     game=engine(wall)
@@ -58,8 +59,13 @@ def play_training_game(job):
     scores=[e['scores'][seat] for e in starts]+[result['scores'][seat]]
     terminal=.25*(2.5-result['ranks'][seat])
     hand_returns=[max(-2.,min(2.,(b-a)/8000)) for a,b in zip(scores,scores[1:])]
-    rewards={('ESWN'.index(e['bakaze']),e['kyoku']-1,e['honba'],e['oya']):r+terminal
-             for e,r in zip(starts,hand_returns,strict=True)}
+    if cell == 'G':
+        predictor = load_predictor(*placement)
+        targets = predictor.hand_rewards(starts, seat, result['ranks'][seat])
+    else:
+        targets = [r + terminal for r in hand_returns]
+    rewards={('ESWN'.index(e['bakaze']),e['kyoku']-1,e['honba'],e['oya']):r
+             for e,r in zip(starts,targets,strict=True)}
     if len(rewards)!=len(starts):
         raise ValueError('Duplicate hand boundary')
     loss,entropy,top2=loss_for_game(net,actor.samples,rewards,temp)
@@ -69,7 +75,7 @@ def play_training_game(job):
                           p.grad.detach().reshape(-1).numpy() for p in net.parameters()])
     stats=count_outcomes(log,seat)
     return dict(grad=grads,hands=len(starts),sampled=len(actor.samples),entropy=entropy,top2=top2,
-                terminal=terminal,hand_return=sum(hand_returns),place=result['ranks'][seat],
+                target_sum=float(sum(targets)),terminal=terminal,hand_return=sum(hand_returns),place=result['ranks'][seat],
                 points=result['scores'][seat],wins=stats['wins'],deal_ins=stats['deal_ins'],opponents=names)
 
 
@@ -84,7 +90,7 @@ def run_batch(pool, model, opt, cell, rep, step, temp, cfg):
     for i in range(step,step+cfg['batch']):
         wall=(cfg['training_blocks'][rep]+i)*cfg['wall_stride']
         names=Random(2*wall+1).choices(cfg['opponents'],k=3)
-        jobs.append((cell,weights,temp,wall,i%4,names))
+        jobs.append((cell,weights,temp,wall,i%4,names,cfg.get('placement_predictor')))
     games=list(pool.map(play_training_game,jobs,chunksize=1))
     grad=torch.from_numpy(np.stack([g['grad'] for g in games]).mean(0))
     old=parameters_to_vector(model.parameters()).detach().clone()
@@ -100,6 +106,7 @@ def run_batch(pool, model, opt, cell, rep, step, temp, cfg):
     next_temp=min(hi,max(lo,temp*math.exp(cfg['temperature_gain']*(math.log(2)-entropy))))
     hands=sum(g['hands'] for g in games)
     metrics=dict(hanchan=step+len(games),hands=hands,sampled_decisions=n,
+                 mean_training_reward=sum(g['target_sum'] for g in games)/hands,
                  mean_hand_reward=sum(g['hand_return'] for g in games)/hands,
                  mean_terminal_reward=mean(g['terminal'] for g in games),entropy=entropy,
                  effective_choices=math.exp(entropy),top2_mass=sum(g['top2'] for g in games)/max(1,n),
@@ -168,10 +175,16 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output',type=Path)
     parser.add_argument('--config',type=Path,default=CONFIG)
+    parser.add_argument('--placement-model',type=Path)
     parser.add_argument('--workers',type=int,default=24)
     parser.add_argument('--stop',type=int,default=16384)
     args=parser.parse_args()
     cfg=read(args.config)
+    if 'G' in cfg['cells']:
+        if not args.placement_model:
+            parser.error('G requires --placement-model')
+        predictor = args.placement_model.resolve()
+        cfg['placement_predictor'] = [str(predictor),hashlib.sha256(predictor.read_bytes()).hexdigest()]
     initialize()
     files=[ROOT/'uv.lock', *sorted((ROOT/'maj').glob('*.py')), *sorted((ROOT/'data/policies').glob('*.json')),
            Path(__file__).resolve(),ROOT/'scripts/train_wait_scaling.py',ROOT/'scripts/fit_deal_in_penalty.py']

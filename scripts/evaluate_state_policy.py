@@ -23,7 +23,7 @@ def load_snapshot(path,cell):
     cp=torch.load(path,map_location='cpu',weights_only=True)
     net=initialize_net(0)
     net.load_state_dict(cp['model'])
-    return StatePolicy.create(net.eval(),cell,cp['temperature'])
+    return StatePolicy.create(net.eval(),'V' if cell=='G' else cell,cp['temperature'])
 
 
 def wall(job):
@@ -63,7 +63,7 @@ def score(pool,folder,model_id,path,cell,lineup,blocks,stride):
                 win_rate=sum(s['wins'] for s in seats)/hands,deal_in_rate=sum(s['deal_ins'] for s in seats)/hands)
 
 
-def evaluate(root,phase,pool,watch):
+def evaluate(root,phase,pool,watch,control_root=None):
     cfg=read(root/'manifest.json')['config']
     folder=root/phase
     folder.mkdir(exist_ok=True)
@@ -74,6 +74,17 @@ def evaluate(root,phase,pool,watch):
     cells=[('release',None,None)]
     for step in steps:
         cells += [(f'{t}@{step}',root/t/f'checkpoint-{step:05}.pt',t[0]) for t in trajectories]
+    if control_root is not None:
+        control_cfg = read(control_root/'manifest.json')['config']
+        for field in ('training_blocks','wall_stride','budget','snapshot_steps','lineups','opponents'):
+            if control_cfg[field] != cfg[field]:
+                raise ValueError(f'Frozen control mismatch in {field}')
+        for step in steps:
+            for rep in range(len(cfg['training_blocks'])):
+                path = control_root/f'V{rep}'/f'checkpoint-{step:05}.pt'
+                if not path.is_file():
+                    raise ValueError(f'Missing frozen control {path}')
+                cells.append((f'V{rep}@{step}',path,'V'))
     if phase=='final' and any(not path.exists() for _,path,_ in cells if path):
         raise ValueError('All fixed-budget snapshots must be frozen before final scoring')
     index_path=folder/'index.json'
@@ -98,8 +109,9 @@ if __name__=='__main__':
     parser.add_argument('root',type=Path)
     parser.add_argument('phase',choices=('development','final'))
     parser.add_argument('--watch',action='store_true')
+    parser.add_argument('--control-root',type=Path)
     parser.add_argument('--workers',type=int,default=12)
     args=parser.parse_args()
     initialize()
     with ProcessPoolExecutor(args.workers,mp_context=multiprocessing.get_context('spawn')) as pool:
-        evaluate(args.root,args.phase,pool,args.watch)
+        evaluate(args.root,args.phase,pool,args.watch,args.control_root)
