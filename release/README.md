@@ -2,6 +2,10 @@
 
 Each ZIP contains a tagged source snapshot, the full set of policy and predictor files in `data/policies/`, the dependency lockfile, configuration, tests and deployment instructions. [Deployment quick start](STARTUP.md).
 
+## v0.2.0
+
+Play wait-value or any of the nine frozen RL opponents in a live hanchan and in offline replays. The archive includes the checkpoints, shared predictors, resumable trainer and fixed-lineup evaluator. [Playing and replay commands](../STARTUP.md)
+
 ## Naming
 
 Use `maj-vMAJOR.MINOR.PATCH-gCOMMIT.zip`. The version matches `pyproject.toml` and the Git tag `vMAJOR.MINOR.PATCH`. `COMMIT` is the first 12 lowercase hexadecimal characters of the tagged commit. The ZIP extracts into `maj-vMAJOR.MINOR.PATCH/`.
@@ -13,7 +17,7 @@ Increment the patch for compatible fixes, the minor version for new features or 
 From the repository root on macOS or Linux, substitute the release tag in the first line. The explicit paths select the distributable files and keep local saves and earlier archives out of the ZIP.
 
 ```sh
-tag=v0.1.0
+tag=v0.2.0
 commit=$(git rev-parse --verify "refs/tags/$tag^{commit}")
 zip="maj-$tag-g$(printf '%.12s' "$commit").zip"
 TZ=UTC git archive --format=zip --prefix="maj-$tag/" -o "release/$zip" "$commit" -- \
