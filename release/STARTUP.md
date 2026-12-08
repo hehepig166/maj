@@ -32,7 +32,7 @@ docker compose exec -T table-alice python record_table.py export /records/finish
 
 ## Add Mahjong to an existing Nginx site
 
-The browser-based service gives each browser a private resumable table under `/mahjong/`. It saves completed replays using the same archive format as the account-based service above. A browser cookie identifies the table. Keep the records directory outside the web root and preserve cookies to resume the same game.
+The browser-based service gives each browser a private resumable table under `/mahjong/`. Every new hanchan starts with B0. Players can change opponents or choose **放弃并新开半庄** to abandon a match and start again. Confirming keeps the partial match in `matches/`. Completed replays use the same archive format as the account-based service above. A browser cookie identifies the table. Keep the records directory outside the web root and preserve cookies to resume the same game.
 
 Extract the v0.2.0 ZIP and install its locked environment as described above. Run the following from the extracted directory under a service account with a private writable records directory. Set `SITE_ORIGIN` to the exact public origin, including the scheme. The server binds only to loopback.
 

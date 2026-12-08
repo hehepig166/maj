@@ -17,6 +17,7 @@ from maj.replay import replay_html, viewer_bundle
 from record_table import RecordingTable
 
 PREFIX = "/mahjong/"
+DEFAULT_POLICY = "rl-b0"
 ASSETS = {
     "": ("table.html", "text/html; charset=utf-8"),
     **{name: (name, "text/css") for name in
@@ -35,9 +36,19 @@ def asset(name):
     data = files("maj").joinpath(filename).read_bytes()
     if filename == "table.html":
         data = data.replace(b'href="/', b'href="').replace(b'src="/', b'src="')
+        data = data.replace(b'</select>', '</select><button type="button" class="control" id="abandon" hidden>放弃并新开半庄</button>'.encode())
         data = data.replace(b'<footer>', '<footer><span>本站保存对局操作和完整牌谱。使用同一浏览器可续局。</span>'.encode())
     elif filename == "table.js":
         data = data.replace(b"post('/", b"post('").replace(b"fetch('/", b"fetch('")
+        data = data.replace(b'displayedState = s;', b"displayedState = s; el('abandon').hidden = s.done;")
+        data += """
+el('abandon').onclick = () => {
+  if (busy || !state || state.done) return;
+  if (!window.confirm('放弃当前半庄，使用 B0 重新开局？已打的记录会保留。')) return;
+  if (playing) finishPlayback();
+  post('new', {abandon: true});
+};
+""".encode()
     elif filename == "table.css":
         data = data.replace(b"url('/tiles.png')", b"url('tiles.png')")
     return data, [("Content-Type", mime)]
@@ -80,9 +91,13 @@ def table_request(table, save, name, env):
         return 409, {"error": "The table has moved. Refresh to resume."}
     frames = []
     if name == "new":
-        if not table.game.done() or table.review is not None:
-            raise ValueError("Finish the current match first.")
-        table = RecordingTable(secrets.randbits(64), table.policy)
+        if not table.game.done() and data.get("abandon") is not True:
+            raise ValueError("Confirm abandoning the current match first.")
+        if table.game.done() and table.review is not None:
+            raise ValueError("View the final standings first.")
+        # Each accepted action already has a match-specific save. Starting a
+        # fresh table only changes which save this browser resumes.
+        table = RecordingTable(secrets.randbits(64), DEFAULT_POLICY)
     elif name == "model":
         table.switch_policy(data["policy"])
     elif name == "next":
@@ -122,7 +137,7 @@ def application(root, origin):
                 return 409, {"error": "Open the table to start a session."}, []
             key = secrets.token_hex(32)
             save = path_for(key)
-            RecordingTable(secrets.randbits(64), "wait-value").save(save)
+            RecordingTable(secrets.randbits(64), DEFAULT_POLICY).save(save)
             secure = "; Secure" if origin.startswith("https://") else ""
             headers.append(("Set-Cookie", f"maj_table={key}; Path={PREFIX}; HttpOnly; SameSite=Strict; Max-Age=31536000{secure}"))
         try:

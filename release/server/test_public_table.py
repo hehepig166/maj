@@ -33,6 +33,7 @@ class PublicTableTest(unittest.TestCase):
             cookie = headers['Set-Cookie'].split(';')[0]
             state = json.loads(payload)
             first = state['id']
+            self.assertEqual(state['policy'], 'rl-b0')
             _, other, payload = request('state')
             self.assertNotEqual(first, json.loads(payload)['id'])
             self.assertNotEqual(cookie, other['Set-Cookie'].split(';')[0])
@@ -40,6 +41,29 @@ class PublicTableTest(unittest.TestCase):
             self.assertEqual(json.loads(request('state', cookie)[2])['id'], first)
             bad = request('move', cookie, dict(id=first, revision=0, action=0), 'http://other.test')
             self.assertEqual(bad[0], 403)
+            switched = request('model', cookie, dict(id=first, revision=0, policy='wait-value'))
+            self.assertEqual(switched[0], 200)
+            state = json.loads(switched[2])
+            # Active games keep their chosen policy on restart.
+            app = application(root, origin)
+            self.assertEqual(json.loads(request('state', cookie)[2])['policy'], 'wait-value')
+            code, _, payload = request('move', cookie, dict(id=first, revision=state['revision'], action=0))
+            self.assertEqual(code, 200)
+            reset = dict(id=first, revision=json.loads(payload)['revision'])
+            self.assertEqual(request('new', cookie, reset)[0], 400)
+            save, = root.glob(f'*/matches/{first}.json')
+            saved = save.read_bytes()
+            self.assertTrue(json.loads(saved)['picks'])
+            reset['abandon'] = True
+            code, _, payload = request('new', cookie, reset)
+            self.assertEqual(code, 200)
+            state = json.loads(payload)
+            self.assertNotEqual(state['id'], first)
+            self.assertEqual((state['revision'], state['policy']), (0, 'rl-b0'))
+            self.assertEqual(request('new', cookie, reset)[0], 409)
+            self.assertEqual(save.read_bytes(), saved)
+            self.assertFalse(list(root.glob(f'*/finished/{first}.json.gz')))
+            first = state['id']
             for _ in range(2000):
                 if state['done'] and not state.get('winners'):
                     break
@@ -61,4 +85,5 @@ class PublicTableTest(unittest.TestCase):
             code, _, payload = request('new', cookie, dict(id=first, revision=state['revision']))
             self.assertEqual(code, 200)
             self.assertNotEqual(json.loads(payload)['id'], first)
+            self.assertEqual(json.loads(payload)['policy'], 'rl-b0')
             self.assertTrue(archive.exists())
