@@ -27,6 +27,8 @@ DECLARE_RIICHI = FULL_FEATURES.index('declare_riichi')
 
 
 class FullDiscard(CallPolicy):
+    declaration_head = None
+
     def __init__(self, weights, temperature, base, rng=None, monitor=None, *, ron_model=None):
         super().__init__(base.weights, base.tanyao, base.value_gain)
         if len(weights) not in tuple(map(len, FEATURE_SETS)) or not all(map(math.isfinite, weights)):
@@ -141,6 +143,13 @@ class FullDiscard(CallPolicy):
             reach_score = score(features) + self.weights[DECLARE_RIICHI]
             if extra_risk:
                 reach_score += self.weights[len(VALUE_FEATURES)] * extra_risk
+            if self.declaration_head is not None:
+                quiet = max(range(len(scores)), key=lambda j: (scores[j], options[j][2]))
+                quiet_index, quiet_features, _ = options[quiet]
+                if quiet_features[SHANTEN_LOSS] == 0:
+                    reach_score = self.declaration_head(
+                        d, riichi, riichi_cut, quiet_index, scores[quiet], reach_score, self.temperature
+                    )
             scores.append(reach_score)
         if d.trace:
             d.trace.metric = 'Policy score'
