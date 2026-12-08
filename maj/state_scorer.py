@@ -35,6 +35,16 @@ class ResidualScorer(nn.Module):
         return self.head(torch.cat((features, identity, local, common), dim=-1)).squeeze(-1)
 
 
+class LookaheadScorer(ResidualScorer):
+    """Keep V's entire initial score while learning two extra visible draw coefficients."""
+    def __init__(self):
+        super().__init__()
+        self.draw_weights=nn.Parameter(torch.zeros(2))
+
+    def forward(self,planes,context,features,tiles):
+        return super().forward(planes,context,features[:,:,:-2],tiles)+features[:,:,-2:] @ self.draw_weights
+
+
 @dataclass
 class Sample:
     planes: torch.Tensor
@@ -60,8 +70,8 @@ def candidate_input(d, options):
 class StatePolicy(ScalingPolicy):
     @classmethod
     def create(cls, network, cell, temperature, seed=None):
-        if cell not in ('F','V'):
-            raise ValueError('Expected F or V')
+        if cell not in ('F','V','L'):
+            raise ValueError('Expected F, V or L')
         p = cls.load('wait_value.json')
         p.network = network
         p.cell = cell
@@ -73,12 +83,16 @@ class StatePolicy(ScalingPolicy):
         return p
 
     def choose(self, d, options, base):
-        if self.cell=='V':
+        if self.cell in ('V','L'):
             planes, scalars = encode(d)
             state = torch.tensor(planes), torch.tensor(scalars)
         else:
             state = self.zero_state
         features,tiles = candidate_input(d, options)
+        if self.cell=='L':
+            from .visible_lookahead import candidate_lookahead
+            extra=torch.tensor(candidate_lookahead(d,options),dtype=features.dtype)
+            features=torch.cat((features,extra),dim=1)
         with torch.no_grad():
             delta = self.network(state[0][None],state[1][None],features[None],tiles[None])[0].tolist()
         scores = [b+x for b,x in zip(base,delta,strict=True)]

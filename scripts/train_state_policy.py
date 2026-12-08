@@ -18,7 +18,7 @@ from torch.nn.utils import parameters_to_vector, vector_to_parameters
 
 from maj.environment import engine, run_match
 from maj.placement_reward import load_predictor
-from maj.state_scorer import ResidualScorer, StatePolicy, loss_for_game
+from maj.state_scorer import LookaheadScorer, ResidualScorer, StatePolicy, loss_for_game
 from scripts.fit_deal_in_penalty import count_outcomes
 from scripts.train_wait_scaling import frozen, read, reconcile, write_json
 
@@ -38,13 +38,13 @@ def initialize():
 
 
 @lru_cache(maxsize=1)
-def worker_network():
-    return ResidualScorer()
+def worker_network(cell='V'):
+    return LookaheadScorer() if cell=='L' else ResidualScorer()
 
 
 def play_training_game(job):
     cell, weights, temp, wall, seat, names, placement=job
-    net=worker_network()
+    net=worker_network(cell)
     vector_to_parameters(torch.from_numpy(weights.copy()),net.parameters())
     net.zero_grad(set_to_none=True)
     actor=StatePolicy.create(net,'V' if cell=='G' else cell,temp,2*wall)
@@ -79,9 +79,9 @@ def play_training_game(job):
                 points=result['scores'][seat],wins=stats['wins'],deal_ins=stats['deal_ins'],opponents=names)
 
 
-def initialize_net(rep):
+def initialize_net(rep,cell='V'):
     torch.manual_seed(3000+rep)
-    return ResidualScorer()
+    return LookaheadScorer() if cell=='L' else ResidualScorer()
 
 
 def run_batch(pool, model, opt, cell, rep, step, temp, cfg):
@@ -116,6 +116,8 @@ def run_batch(pool, model, opt, cell, rep, step, temp, cfg):
                  wins=sum(g['wins'] for g in games),deal_ins=sum(g['deal_ins'] for g in games),
                  gradient_norm=grad.norm().item(),update_norm=(parameters_to_vector(model.parameters()).detach()-old).norm().item(),
                  opponents=[g['opponents'] for g in games])
+    if cell=='L':
+        metrics['lookahead_weights']=model.draw_weights.detach().tolist()
     return next_temp,metrics
 
 
@@ -132,7 +134,7 @@ def train(root,cfg,pool,stop,manifest):
             folder=root/f'{cell}{rep}'
             folder.mkdir(exist_ok=True)
             latest=folder/'latest.pt'
-            net=initialize_net(rep)
+            net=initialize_net(rep,cell)
             opt=torch.optim.Adam(net.parameters(),lr=cfg['learning_rate'])
             step=0
             temp=frozen('wait-value').temperature
@@ -190,7 +192,7 @@ def main():
            Path(__file__).resolve(),ROOT/'scripts/train_wait_scaling.py',ROOT/'scripts/fit_deal_in_penalty.py']
     manifest=dict(config=cfg,hashes={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
                   torch=str(torch.__version__),numpy=np.__version__,python=platform.python_version(),
-                  parameters=sum(p.numel() for p in initialize_net(0).parameters()),hardware=platform.machine())
+                  parameters=sum(p.numel() for p in initialize_net(0,cfg['cells'][0]).parameters()),hardware=platform.machine())
     # No executor threads or compute have started before the Linux fork. Spawn on macOS.
     method='fork' if platform.system()=='Linux' else 'spawn'
     with ProcessPoolExecutor(args.workers,mp_context=multiprocessing.get_context(method)) as pool:
