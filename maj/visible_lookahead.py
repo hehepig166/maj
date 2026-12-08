@@ -46,7 +46,7 @@ def probabilities(branches,unseen):
 
 
 def candidate_lookahead(d,options):
-    if d.own_melds or len(d.hand)!=14 or calculate_shanten(list(d.hand))!=1:
+    if d.own_melds or len(d.hand)!=14 or calculate_shanten(list(d.hand))>1:
         return [(0.,0.)]*len(options)
     unseen=unseen_counts(d)
     counts=[0]*34
