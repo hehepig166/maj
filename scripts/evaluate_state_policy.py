@@ -23,6 +23,9 @@ def load_snapshot(path,cell):
     cp=torch.load(path,map_location='cpu',weights_only=True)
     net=initialize_net(0)
     net.load_state_dict(cp['model'])
+    if cell=='D':
+        from maj.double_dqn import DQNPolicy
+        return DQNPolicy.from_network(net.eval(),cp['temperature'])
     return StatePolicy.create(net.eval(),'V' if cell=='G' else cell,cp['temperature'])
 
 
