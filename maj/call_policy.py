@@ -183,6 +183,11 @@ def tournament_model(name):
     return ScalingPolicy.from_parameters(checkpoints()[name])
 
 
+def situational_riichi():
+    from .riichi_choice import policy
+    return policy(json.loads((POLICIES / 'situational_riichi.json').read_text()))
+
+
 MATCH_POLICIES = {
     'calls': CallPolicy.load, 'calls-v2': champion, 'hand-v1': hand_v1,
     'retreat-rl': partial(full_discard, 'retreat_rl.json'),
@@ -192,6 +197,7 @@ MATCH_POLICIES = {
     'value-defensive': partial(value_calls, 'value_defensive.json'),
     'ron-risk': partial(value_calls, 'ron_risk.json'),
     'wait-value': partial(value_calls, 'wait_value.json'),
+    'situational-riichi': situational_riichi,
     **{f'rl-{arm.lower()}{rep}': partial(tournament_model, f'{arm}{rep}')
        for arm in 'ABC' for rep in range(3)},
 }

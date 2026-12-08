@@ -12,6 +12,8 @@ uv run --locked python -m scripts.play --open
 
 Play a ranked-rules hanchan against three local AIs. Refresh or restart the server to resume your saved match. Select **ron-risk** and open **AI policy scores** to see the estimated chance of dealing in with each legal discard. Choose **wait-value** to also inspect ron and tsumo chances on your tenpai waits.
 
+Select **situational-riichi** to play against the experimental B0 challenger. On eligible tenpai decisions, expand **AI policy scores** to see the quiet wait, its silent payment and the learned value of declaring now.
+
 ## Watch a match
 
 ```sh

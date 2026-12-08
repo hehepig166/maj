@@ -186,3 +186,14 @@ uv pip install --python .venv-neural/bin/python --index https://download.pytorch
 ```
 
 The trainer writes complete batch checkpoints and resumes when given the same output directory. `configs/visible_state.json` sets the paired training walls and checkpoint budgets. To run the independent wait-choice benchmark, use `python -m scripts.benchmark_wait_choices OUTPUT --first 710000 --limit 512 --target 128` in the locked engine environment.
+
+
+### Try situational riichi
+
+Choose **situational-riichi** under **Opponent model**. For a fresh local practice table, run:
+
+```sh
+uv run --locked python -m scripts.play --port 8767 --save data/local/situational-riichi.json --policy situational-riichi --open
+```
+
+At a declaration opportunity, open **AI policy scores** and compare riichi with the best quiet tenpai discard. The notes list visible winning-tile counts, estimated base ron payment in dama, the share of unseen draws that could widen the wait, and the learned advantage for declaring now. The selected checkpoint favors riichi for a positive advantage and dama for a negative one. This estimate combines hand points and placement utility. The displayed action shares are the policy softmax. Dama is the ordinary discard action and leaves open the option of declaring later.

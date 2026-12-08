@@ -70,3 +70,20 @@ class RiichiChoiceTests(unittest.TestCase):
         self.assertAlmostEqual(force(d,0,1,1,1.,.5,.1), 1.02)
         with self.assertRaises(ValueError):
             RiichiHead.load(dict(params, deadband=-.01))
+
+    def test_selectable_checkpoint_survives_table_save(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from maj.call_policy import MATCH_POLICIES
+        from maj.table import Table
+        name = 'situational-riichi'
+        agent = MATCH_POLICIES[name]()
+        self.assertIsInstance(agent.declaration_head, RiichiHead)
+        self.assertIsNone(MATCH_POLICIES['rl-b0']().declaration_head)
+        table = Table(42, name)
+        with TemporaryDirectory() as tmp:
+            save = Path(tmp)/'table.json'
+            table.save(save)
+            restored = Table.load(save)
+        self.assertEqual(restored.state()['policy'], name)
+        self.assertEqual(restored.state()['hint'], table.state()['hint'])
