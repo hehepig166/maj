@@ -86,6 +86,17 @@ python -m scripts.train_hand_reward data/rollouts/hand-reward
 To run the live-table browser regression, run `uv run --locked python -m tests.browser` from the repository root and open [the browser test](http://127.0.0.1:8000/tests/browser/table.html). It checks single-click discards, chi, pon, all three kan types, hidden hands, responsive controls and win review on the shared 3D board.
 
 
+## Play a tournament checkpoint
+
+Open **Opponent model** at the live table. The **RL tournament · 16,384 hanchan** group contains A0–A2 (single training opponent), B0–B2 (fixed pool) and C0–C2 (growing pool). The digit identifies the training seed. Selecting a checkpoint updates all three opponents and the move advisor in the current match. Reloading restores the selection. To play the released policy, choose `wait-value`.
+
+To start a separate practice save with A0 or generate a scored replay, run:
+
+```sh
+uv run --locked python -m scripts.play --port 8767 --save data/local/rl-a0.json --policy rl-a0
+uv run --locked python -m scripts.replay --seed 624640000 --agents wait-value rl-a0 rl-b0 rl-c0 --output data/replays/tournament.html
+```
+
 ## Play the learned retreat policy
 
 `retreat-context` is an experimental opponent. It scores every legal discard and can give up tenpai or delay declaring riichi. Training samples its distribution. The live opponent plays its highest-scoring move. Its checkpoint stores the learned weights and temperature. A higher temperature spreads weight over more tiles. The target applies to the training population, so individual decisions can be nearly certain or have several close alternatives.

@@ -177,6 +177,12 @@ def value_calls(filename='value_context.json'):
     return policy
 
 
+def tournament_model(name):
+    # FullDiscard derives from CallPolicy, so load the subclass after registry initialization.
+    from .wait_scaling import ScalingPolicy, checkpoints
+    return ScalingPolicy.from_parameters(checkpoints()[name])
+
+
 MATCH_POLICIES = {
     'calls': CallPolicy.load, 'calls-v2': champion, 'hand-v1': hand_v1,
     'retreat-rl': partial(full_discard, 'retreat_rl.json'),
@@ -186,5 +192,7 @@ MATCH_POLICIES = {
     'value-defensive': partial(value_calls, 'value_defensive.json'),
     'ron-risk': partial(value_calls, 'ron_risk.json'),
     'wait-value': partial(value_calls, 'wait_value.json'),
+    **{f'rl-{arm.lower()}{rep}': partial(tournament_model, f'{arm}{rep}')
+       for arm in 'ABC' for rep in range(3)},
 }
 DEFAULT_OPPONENT = 'value-context'

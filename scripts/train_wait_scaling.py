@@ -2,7 +2,6 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
-from copy import copy
 from functools import lru_cache
 import hashlib
 import json
@@ -14,10 +13,9 @@ from random import Random
 from statistics import mean
 from time import monotonic
 
-from riichienv import ActionType as T
 from maj.call_policy import MATCH_POLICIES, POLICIES
 from maj.environment import engine, run_match
-from maj.full_discard import FullDiscard
+from maj.wait_scaling import ScalingPolicy
 from scripts.fit_deal_in_penalty import count_outcomes
 from scripts.train_full_discard import Diagnostics
 
@@ -44,14 +42,6 @@ def frozen(name):
     return MATCH_POLICIES[name]()
 
 
-class ScalingPolicy(FullDiscard):
-    """The discard weights learn. The release continues to adjudicate calls."""
-    def act(self, d):
-        if any(a.action_type in (T.Chi, T.Pon) for a in d.legal):
-            return frozen('wait-value').act(d)
-        return super().act(d)
-
-
 class TrainingPolicy(ScalingPolicy):
     def act(self, d):
         key = (d.round_wind, d.hand_index, d.honba)
@@ -62,18 +52,9 @@ class TrainingPolicy(ScalingPolicy):
         return super().act(d)
 
 
-@lru_cache
-def template(cls):
-    policy = cls.load('wait_value.json')
-    policy.compare_chi_shapes = True
-    return policy
-
-
 def actor(params, seed=None):
     cls = ScalingPolicy if seed is None else TrainingPolicy
-    policy = copy(template(cls))
-    policy.weights = tuple(params['weights'])
-    policy.temperature = params['temperature']
+    policy = cls.from_parameters(params)
     if seed is not None:
         policy.rng = Random(seed)
         policy.hand_gradients = {}

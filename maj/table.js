@@ -365,7 +365,22 @@ function nextFrame() {
 const model = el('model');
 model.onchange = ()=>post('/model',{policy:model.value});
 function show({ai_frames = [], models, ...s}) {
-  if (models) model.replaceChildren(...models.map(name=>new Option(name,name)));
+  if (models) {
+    const group = document.createElement('optgroup');
+    group.label = 'RL tournament · 16,384 hanchan';
+    const setups = {a:'Single opponent', b:'Fixed pool', c:'Growing pool'};
+    model.replaceChildren();
+    for (const name of models) {
+      const checkpoint = /^rl-([abc])([0-2])$/.exec(name);
+      if (checkpoint) {
+        const [,arm,replicate] = checkpoint;
+        group.append(new Option(arm.toUpperCase()+replicate+' · '+setups[arm], name));
+      } else {
+        model.add(new Option(name,name));
+      }
+    }
+    if (group.childElementCount) model.append(group);
+  }
   state = s;
   pendingFrames = ai_frames;
   nextFrame();

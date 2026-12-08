@@ -36,6 +36,30 @@ class TableTests(unittest.TestCase):
             restored = Table.load(path)
             self.assertEqual(restored.state(), table.state())
 
+    def test_tournament_model_selection_and_restore(self):
+        table = Table(42, policy='wait-value')
+        before = table.state()
+        names = [f'rl-{arm}{rep}' for arm in 'abc' for rep in range(3)]
+        weights = set()
+        self.assertEqual([name for name in MATCH_POLICIES if name.startswith('rl-')], names)
+        for name in names:
+            table.switch_policy(name)
+            weights.add(table.advisor.weights)
+            self.assertTrue(all(p.weights == table.advisor.weights for p in table.agents[1:]))
+            after = table.state()
+            for key in ('id', 'hand', 'scores', 'actions', 'board_events'):
+                self.assertEqual(before[key], after[key])
+            self.assertEqual(after['policy'], name)
+        self.assertEqual(len(weights), 9)
+        table.choose(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'table.json'
+            table.save(path)
+            restored = Table.load(path)
+            self.assertEqual(restored.policy, 'rl-c2')
+            self.assertEqual(restored.advisor.weights, table.advisor.weights)
+            self.assertEqual(restored.game.mjai_log, table.game.mjai_log)
+
     def test_switch_preserves_turn_and_historical_model_scores(self):
         table = Table(0, policy='hand-v1')
         table.choose(0)
