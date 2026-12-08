@@ -36,15 +36,15 @@ def asset(name):
     data = files("maj").joinpath(filename).read_bytes()
     if filename == "table.html":
         data = data.replace(b'href="/', b'href="').replace(b'src="/', b'src="')
-        data = data.replace(b'</select>', '</select><button type="button" class="control" id="abandon" hidden>放弃并新开半庄</button>'.encode())
-        data = data.replace(b'<footer>', '<footer><span>本站保存对局操作和完整牌谱。使用同一浏览器可续局。</span>'.encode())
+        data = data.replace(b'</select>', '</select><button type="button" class="control" id="abandon" hidden>Start a new match</button>'.encode())
+        data = data.replace(b'<footer>', '<footer><span>This site records moves and completed matches. Return in the same browser to resume.</span>'.encode())
     elif filename == "table.js":
         data = data.replace(b"post('/", b"post('").replace(b"fetch('/", b"fetch('")
         data = data.replace(b'displayedState = s;', b"displayedState = s; el('abandon').hidden = s.done;")
         data += """
 el('abandon').onclick = () => {
   if (busy || !state || state.done) return;
-  if (!window.confirm('放弃当前半庄，使用 B0 重新开局？已打的记录会保留。')) return;
+  if (!window.confirm('Leave this match and start a new one against B0? Your moves so far will be saved.')) return;
   if (playing) finishPlayback();
   post('new', {abandon: true});
 };
