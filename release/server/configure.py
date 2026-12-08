@@ -48,11 +48,11 @@ def main():
                        f"            header_up Origin http://127.0.0.1:{port}",
                        "            header_up -Authorization", "        }"])
         services[f"table-{player}"] = {
-            "image": "maj-recording:v0.2.0", "restart": "unless-stopped",
+            "image": "maj-recording:v0.3.0", "restart": "unless-stopped",
             "network_mode": "service:gateway", "user": f"{uid}:{gid}",
             "volumes": [f"./records/{player}:/records"],
             "command": ["--port", str(port), "--save", "/records/current.json",
-                        "--policy", "wait-value"]}
+                        "--policy", "situational-riichi"]}
     caddy = [f"{args.domain} {{", "    route {", "        @wrongOrigin {", "            method POST",
              f"            not header Origin https://{args.domain}", "        }",
              "        respond @wrongOrigin 403", "        basic_auth {", *users, "        }",

@@ -2,6 +2,10 @@
 
 Each ZIP contains a tagged source snapshot, the full set of policy and predictor files in `data/policies/`, the dependency lockfile, configuration, tests and deployment instructions. [Deployment quick start](STARTUP.md).
 
+## v0.3.0
+
+New public tables start with **situational-riichi**, which builds on B0 and learns when to declare riichi or keep a quiet wait. Resumed tables use the model recorded in the save.
+
 ## v0.2.0
 
 Play wait-value or any of the nine frozen RL opponents in a live hanchan and in offline replays. The archive includes the checkpoints, shared predictors, resumable trainer and fixed-lineup evaluator. [Playing and replay commands](../STARTUP.md)
@@ -17,12 +21,12 @@ Increment the patch for compatible fixes, the minor version for new features or 
 From the repository root on macOS or Linux, substitute the release tag in the first line. The explicit paths select the distributable files and keep local saves and earlier archives out of the ZIP.
 
 ```sh
-tag=v0.2.0
+tag=v0.3.0
 commit=$(git rev-parse --verify "refs/tags/$tag^{commit}")
 zip="maj-$tag-g$(printf '%.12s' "$commit").zip"
 TZ=UTC git archive --format=zip --prefix="maj-$tag/" -o "release/$zip" "$commit" -- \
   README.md STARTUP.md pyproject.toml uv.lock configs data/policies data/scores maj scripts tests \
-  release/README.md release/STARTUP.md
+  release/README.md release/STARTUP.md release/server
 (cd release && shasum -a 256 "$zip" > "$zip.sha256")
 ```
 

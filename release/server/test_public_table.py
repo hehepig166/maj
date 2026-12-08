@@ -33,7 +33,7 @@ class PublicTableTest(unittest.TestCase):
             cookie = headers['Set-Cookie'].split(';')[0]
             state = json.loads(payload)
             first = state['id']
-            self.assertEqual(state['policy'], 'rl-b0')
+            self.assertEqual(state['policy'], 'situational-riichi')
             _, other, payload = request('state')
             self.assertNotEqual(first, json.loads(payload)['id'])
             self.assertNotEqual(cookie, other['Set-Cookie'].split(';')[0])
@@ -59,7 +59,7 @@ class PublicTableTest(unittest.TestCase):
             self.assertEqual(code, 200)
             state = json.loads(payload)
             self.assertNotEqual(state['id'], first)
-            self.assertEqual((state['revision'], state['policy']), (0, 'rl-b0'))
+            self.assertEqual((state['revision'], state['policy']), (0, 'situational-riichi'))
             self.assertEqual(request('new', cookie, reset)[0], 409)
             self.assertEqual(save.read_bytes(), saved)
             self.assertFalse(list(root.glob(f'*/finished/{first}.json.gz')))
@@ -85,5 +85,5 @@ class PublicTableTest(unittest.TestCase):
             code, _, payload = request('new', cookie, dict(id=first, revision=state['revision']))
             self.assertEqual(code, 200)
             self.assertNotEqual(json.loads(payload)['id'], first)
-            self.assertEqual(json.loads(payload)['policy'], 'rl-b0')
+            self.assertEqual(json.loads(payload)['policy'], 'situational-riichi')
             self.assertTrue(archive.exists())

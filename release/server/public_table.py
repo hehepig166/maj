@@ -1,4 +1,4 @@
-"""Serve the v0.2.0 game under /mahjong/ behind a buffering reverse proxy."""
+"""Serve the v0.3.0 game under /mahjong/ behind a buffering reverse proxy."""
 import argparse
 from functools import lru_cache
 from hashlib import sha256
@@ -17,7 +17,7 @@ from maj.replay import replay_html, viewer_bundle
 from record_table import RecordingTable
 
 PREFIX = "/mahjong/"
-DEFAULT_POLICY = "rl-b0"
+DEFAULT_POLICY = "situational-riichi"
 ASSETS = {
     "": ("table.html", "text/html; charset=utf-8"),
     **{name: (name, "text/css") for name in
@@ -44,7 +44,7 @@ def asset(name):
         data += """
 el('abandon').onclick = () => {
   if (busy || !state || state.done) return;
-  if (!window.confirm('Leave this match and start a new one against B0? Your moves so far will be saved.')) return;
+  if (!window.confirm('Leave this match and start a new one against situational-riichi? Your moves so far will be saved.')) return;
   if (playing) finishPlayback();
   post('new', {abandon: true});
 };
