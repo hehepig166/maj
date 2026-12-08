@@ -44,6 +44,7 @@ class Decision:
     # Bit sets of tile kinds discarded since each player's accepted riichi.
     passed_since_riichi: tuple[int, ...] = (0, 0, 0, 0)
     passed_ron_after_riichi: bool = False
+    public_melds: tuple[tuple[tuple[int, ...], ...], ...] = ((), (), (), ())
 
 
 class Agent(Protocol):
@@ -101,6 +102,7 @@ def observe(obs, *, trace=False, history=None):
         tuple(sum(m.opened for m in player) for player in melds),
         history.masks(obs) if history is not None else (0, 0, 0, 0),
         history is not None and history.hand_id == history.hand_key(obs) and obs.player_id in history.declined_ron,
+        tuple(tuple(tuple(m.tiles) for m in player) for player in melds),
     )
 
 

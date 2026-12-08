@@ -1,0 +1,10 @@
+{
+  "cells": ["F", "V"], "budget": 16384, "batch": 32,
+  "training_blocks": [800000, 820000, 840000],
+  "wall_stride": 1024, "opponents": ["hand-v1", "ron-risk", "wait-value"],
+  "snapshot_steps": [0, 2048, 4096, 8192, 12288, 16384],
+  "development": [860000, 64], "final": [870000, 256],
+  "lineups": ["wait-value", "retreat-expert"], "learning_rate": 0.0003,
+  "temperature_gain": 0.4, "temperature_bounds": [0.05, 2.0],
+  "bootstrap_seed": 300030
+}
