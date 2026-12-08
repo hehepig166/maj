@@ -170,3 +170,19 @@ uv run --locked python -m scripts.evaluate_wait_scaling data/rollouts/wait-scali
 ```
 
 The development evaluator writes `selection.json` when all registered development scores are present. Final evaluation verifies that selection against the complete development index. Each compressed evaluation file contains per-seat outcomes and paired control results for the same wall.
+
+## Train the masked and visible-state research policies
+
+The optional neural experiment uses PyTorch and NumPy. The initial CPU run used Python 3.12, riichienv 0.4.11, PyTorch 2.15.0+cpu and NumPy 2.5.5. The normal live-table environment uses the dependencies in `uv.lock`. Install the neural dependencies in a separate environment. On a Linux CPU training host with the workspace mounted, the following commands reproduce the training entry points.
+
+```sh
+uv venv --python 3.12 .venv-neural
+uv pip install --python .venv-neural/bin/python riichienv==0.4.11 numpy==2.5.5
+uv pip install --python .venv-neural/bin/python --index https://download.pytorch.org/whl/cpu --default-index https://pypi.org/simple torch==2.15.0+cpu
+.venv-neural/bin/python -m unittest tests.test_visible_state tests.test_state_scorer
+.venv-neural/bin/python -m scripts.train_state_policy data/rollouts/state --workers 32
+.venv-neural/bin/python -m scripts.evaluate_state_policy data/rollouts/state development --workers 12
+.venv-neural/bin/python -m scripts.evaluate_state_policy data/rollouts/state final --workers 16
+```
+
+The trainer writes complete batch checkpoints and resumes when given the same output directory. `configs/visible_state.json` sets the paired training walls and checkpoint budgets. To run the independent wait-choice benchmark, use `python -m scripts.benchmark_wait_choices OUTPUT --first 710000 --limit 512 --target 128` in the locked engine environment.
