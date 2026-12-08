@@ -2,6 +2,34 @@
 
 Extract the ZIP and open a terminal in the extracted `maj-v0.2.0` folder, alongside `uv.lock`. Installation needs a CPU, uv, and internet access to fetch Python 3.12 and any dependencies missing from the local cache. The model weights are already in the archive. [Install uv](https://docs.astral.sh/uv/getting-started/installation/).
 
+## Host recorded games from a Git clone
+
+On a Linux server with Docker Engine and Compose v2, Git, Python 3, `sha256sum` and `unzip`, point a DNS name at the host and make TCP 80/443 available to Caddy. Use the published repository's main branch to get the server launcher and versioned ZIP.
+
+```sh
+git clone https://github.com/hehepig166/maj.git
+cd maj
+bash release/server/setup.sh mahjong.example.com alice bob
+```
+
+Replace the domain and player IDs. Enter each player's password when prompted. The launcher verifies the SHA-256 sidecar and builds the table image from the v0.2.0 ZIP in this checkout. Each account has an independent human-versus-three-AIs table, initially using wait-value. Share the HTTPS address and tell players that the host keeps their decisions and completed replays.
+
+The server's local configuration and player data live in `data/local/server/`. Subsequent restarts use the saved configuration. Running setup again configures the full list of accounts and prompts for their passwords. Back up the records directory, including symlinks, outside this checkout before replacing the deployment.
+
+```sh
+cd data/local/server
+docker compose ps
+docker compose logs --tail=50 gateway table-alice
+ls records/alice/matches
+ls records/alice/finished
+```
+
+Each match gets a resumable JSON file on its first save. On completion, `finished/<ID>.json.gz` holds the full MJAI log, decisions, scores and ranks. Starting another match preserves the earlier files. To render a completed game as a portable HTML replay, substitute its ID in both paths. The result appears in `records/alice/` on the server.
+
+```sh
+docker compose exec -T table-alice python record_table.py export /records/finished/ID.json.gz /records/ID.html
+```
+
 ## Start the table
 
 Run these commands on macOS, Linux or Windows.

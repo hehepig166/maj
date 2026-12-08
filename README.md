@@ -2,7 +2,7 @@
 
 A Python environment for offline four-player riichi mahjong under Mahjong Soul ranked East–South rules. It runs seeded matches on CPU using RiichiEnv and supports rule-based and trainable agents. [Setup and commands](STARTUP.md)
 
-To deploy a packaged version, follow the [release quick start](release/STARTUP.md).
+To host a table for each player and archive completed matches, follow the [server deployment guide](release/STARTUP.md#host-recorded-games-from-a-git-clone). For a local table, follow the [release quick start](release/STARTUP.md).
 
 ## Take a seat
 
