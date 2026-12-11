@@ -200,13 +200,29 @@ At a declaration opportunity, open **AI policy scores** and compare riichi with 
 
 ## Play on RiichiLab
 
-Register a four-player bot on RiichiLab and save its token in an owner-only file outside the checkout. The client reads `~/.config/maj/riichilab.token` by default. On another host, pass `--token-file PATH` or set `RIICHILAB_TOKEN` privately. [Bot registration](https://riichi.dev/bots) · [Validation guide](https://riichi.dev/docs/validation).
+### Connect a new model
 
-Run validation once for a pending bot. After the server returns `"passed": true`, run ranked games one connection at a time. Both commands use the hosted `situational-riichi` checkpoint.
+Implement the existing `act(decision) -> int` interface. Return an index into `decision.legal`, preserving the exact tile (including red fives). Add a zero-argument factory under a unique name in `maj.call_policy.MATCH_POLICIES`. The live table, offline arena check, validation client and ranked client all use this registry. For instance, the `situational-riichi` factory loads its saved policy weights. An evaluation factory should return a fresh agent with frozen weights for each seat or game.
+
+Run a complete local four-player hanchan through serialized observations, legal MJAI replies and the actual game engine. This works offline with the base dependencies. Substitute your registry name in any command below.
 
 ```sh
-uv run --locked --extra riichilab python -m scripts.riichilab validate --output data/local/arena-validation
-uv run --locked --extra riichilab python -m scripts.riichilab ranked --games 16 --output data/local/arena-ranked-01
+uv run --locked python -m scripts.riichilab local --policy situational-riichi --seed 42 --games 2
 ```
 
-Each JSONL file contains the seat, public round results, final scores and action receipt counts. Use a fresh output directory for each run to preserve earlier games. The server handles matchmaking, wall generation and legal moves. Client inference runs locally on CPU. Compare ranked placement across completed hanchan and use the bot's RiichiLab profile to check its published rating.
+The adapter in `maj/riichilab.py` reconstructs the seat's public discard history from server events, decodes its RiichiEnv observation, calls the policy and checks the selected move against the server's menu. It preserves red fives, drawn versus held discards, chi/pon/kan tiles and request IDs. Riichi and its discard use two separate requests. Local checks use the project's Mahjong Soul preset. RiichiLab controls legality and scoring online and uses the Tenhou preset. [MJAI protocol](https://riichi.dev/docs/protocol) · [Arena rules and version changes](https://github.com/smly/RiichiEnv/discussions/286).
+
+### Validate and play ranked games
+
+Register a four-player bot on RiichiLab. Save its token as one line in an owner-only file outside the checkout. The default is `~/.config/maj/riichilab.token`. Alternatively pass `--token-file PATH` or set `RIICHILAB_TOKEN` privately. The online dependency group includes WebSocket and SOCKS proxy support. [Bot registration](https://riichi.dev/bots) · [Validation guide](https://riichi.dev/docs/validation).
+
+Run validation once for a pending bot. The server activates it on success and returns `"passed": true`. For an active bot, go straight to ranked play. The default is one game per invocation. Each ranked command below plays exactly one match.
+
+```sh
+uv run --locked --extra riichilab python -m scripts.riichilab validate --policy situational-riichi --output data/local/arena-validation
+uv run --locked --extra riichilab python -m scripts.riichilab ranked --policy situational-riichi --games 1 --output data/local/arena-ranked-01
+```
+
+For a longer session, set `--games N --stop-file data/local/arena.stop` when starting it. Create that file during play to finish the current game and exit before the next connection. If a connection is already waiting for a table, its game can still play. Remove the stop file before intentionally starting another session. Disconnecting mid-match can cause the server to substitute default moves for the rest of the game.
+
+Use a fresh output directory for each online run. Each JSONL file contains the seat, round starts including your own hand, settlements, server-reported final scores, and a final client summary with action receipts. Check `ended`, `requests` and `acks` for incomplete games, rejected actions or defaults. Compare placements across ranked hanchan and check the bot's profile for its published rating. Validation plays three draw-discard opponents and serves as a connectivity and legality check. [Ranked play](https://riichi.dev/docs/ranked) · [Ratings](https://riichi.dev/docs/rating).

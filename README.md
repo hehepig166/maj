@@ -4,6 +4,8 @@ A Python environment for offline four-player riichi mahjong under Mahjong Soul r
 
 To host a table for each player and archive completed matches, follow the [server deployment guide](release/STARTUP.md#host-recorded-games-from-a-git-clone). For a local table, follow the [release quick start](release/STARTUP.md).
 
+To test a new model offline and play it on the four-player RiichiLab ladder, follow the [arena integration guide](STARTUP.md#play-on-riichilab).
+
 ## Take a seat
 
 ```sh

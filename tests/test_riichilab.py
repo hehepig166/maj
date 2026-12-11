@@ -49,3 +49,14 @@ class RiichiLabTests(unittest.TestCase):
             history.record(pending,moves)
             pending = game.step(moves)
         self.assertGreater(steps,100)
+
+    def test_announced_extra_fields(self):
+        self.assertTrue(matches(dict(type='hora',actor=0),dict(type='hora',actor=0,target=3)))
+        self.assertTrue(matches(dict(type='ryukyoku'),dict(type='ryukyoku',reason='kyushu_kyuhai')))
+
+    def test_local_mode_uses_selected_registry_model(self):
+        from scripts.riichilab import local_check
+        result = local_check('rl-b0', 45)
+        self.assertEqual(result['policy'], 'rl-b0')
+        self.assertGreater(result['requests'], 100)
+        self.assertEqual(sorted(result['ranks']), [1, 2, 3, 4])
