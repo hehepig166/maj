@@ -3,6 +3,7 @@
 import argparse
 import json
 import secrets
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
@@ -19,14 +20,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--save', type=Path, default=Path('data/local/table.json'))
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
         '--policy',
         choices=MATCH_POLICIES,
         default=DEFAULT_OPPONENT,
         help='Initial opponent for a fresh table. Resumed games use the saved model.',
     )
+    selection.add_argument('--arena-checkpoint', type=Path, metavar='FILE',
+                           help='Load a trained arena discard checkpoint as the initial opponent.')
     parser.add_argument('--open', action='store_true')
     args = parser.parse_args()
+    if args.arena_checkpoint:
+        checkpoint = args.arena_checkpoint.resolve()
+        if not checkpoint.is_file():
+            parser.error(f'Checkpoint does not exist: {checkpoint}')
+        try:
+            import torch
+            from maj.arena_discard import ArenaDiscard
+        except ImportError as exc:
+            parser.error(f'Arena checkpoint dependencies are unavailable: {exc}')
+        torch.set_num_threads(1)
+        args.policy = 'arena-' + checkpoint.stem
+        MATCH_POLICIES[args.policy] = partial(ArenaDiscard, checkpoint)
     table = (
         Table.load(args.save) if args.save.exists() else Table(secrets.randbits(64), args.policy)
     )

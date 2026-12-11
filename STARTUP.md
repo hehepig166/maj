@@ -244,3 +244,11 @@ uv run --with torch --with numpy python -m scripts.train_arena_discards evaluate
 ```
 
 The training command writes dev-selected weights, validation curves and held-out prediction scores. The evaluation command plays both development winners against frozen situational-riichi on paired offline Tenhou walls. To compare direct terminal placement rewards, run `scripts.tune_arena_reward` with an output directory and the selected uniform checkpoint path from `selection.json`. The research agent can be instantiated with `maj.arena_discard.ArenaDiscard(checkpoint_path)`.
+
+To play a locally trained checkpoint, start a practice table with a separate save.
+
+```sh
+uv run --with torch --with numpy python -m scripts.play --arena-checkpoint data/local/arena/uniform-transformer.pt --save data/local/arena-practice.json --port 8768
+```
+
+Open http://127.0.0.1:8768/ and look for `arena-uniform-transformer` under **Opponent model**. Use the same checkpoint and save path to resume.
