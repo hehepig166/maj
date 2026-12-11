@@ -197,3 +197,16 @@ uv run --locked python -m scripts.play --port 8767 --save data/local/situational
 ```
 
 At a declaration opportunity, open **AI policy scores** and compare riichi with the best quiet tenpai discard. The notes list visible winning-tile counts, estimated base ron payment in dama, the share of unseen draws that could widen the wait, and the learned advantage for declaring now. The selected checkpoint favors riichi for a positive advantage and dama for a negative one. This estimate combines hand points and placement utility. The displayed action shares are the policy softmax. Dama is the ordinary discard action and leaves open the option of declaring later.
+
+## Play on RiichiLab
+
+Register a four-player bot on RiichiLab and save its token in an owner-only file outside the checkout. The client reads `~/.config/maj/riichilab.token` by default. On another host, pass `--token-file PATH` or set `RIICHILAB_TOKEN` privately. [Bot registration](https://riichi.dev/bots) · [Validation guide](https://riichi.dev/docs/validation).
+
+Run validation once for a pending bot. After the server returns `"passed": true`, run ranked games one connection at a time. Both commands use the hosted `situational-riichi` checkpoint.
+
+```sh
+uv run --locked --extra riichilab python -m scripts.riichilab validate --output data/local/arena-validation
+uv run --locked --extra riichilab python -m scripts.riichilab ranked --games 16 --output data/local/arena-ranked-01
+```
+
+Each JSONL file contains the seat, public round results, final scores and action receipt counts. Use a fresh output directory for each run to preserve earlier games. The server handles matchmaking, wall generation and legal moves. Client inference runs locally on CPU. Compare ranked placement across completed hanchan and use the bot's RiichiLab profile to check its published rating.

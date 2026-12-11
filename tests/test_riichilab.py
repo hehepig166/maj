@@ -1,0 +1,51 @@
+import json
+import unittest
+
+from maj.call_policy import MATCH_POLICIES
+from maj.environment import DiscardHistory, engine, observe
+from maj.riichilab import ArenaSeat, matches
+
+
+class RiichiLabTests(unittest.TestCase):
+    def test_wire_identity(self):
+        chi = dict(type='chi', actor=1, target=0, pai='4p', consumed=['5pr','6p'])
+        self.assertTrue(matches(chi,dict(chi,consumed=['6p','5pr'])))
+        self.assertFalse(matches(chi,dict(chi,consumed=['5p','6p'])))
+        self.assertFalse(matches(chi,dict(chi,target=2)))
+        draw = dict(type='dahai',pai='4p',tsumogiri=True)
+        self.assertFalse(matches(draw,dict(draw,tsumogiri=False)))
+        self.assertTrue(matches(draw,dict(type='dahai',pai='4p')))
+
+    def test_complete_wire_match_agrees_with_native_policy(self):
+        policy = MATCH_POLICIES['situational-riichi']()
+        game = engine(42)
+        pending = game.reset(seed=42)
+        clients = [ArenaSeat(policy) for _ in range(4)]
+        for seat, client in enumerate(clients):
+            client.event(dict(type='start_game',id=seat))
+        history, offset, steps = DiscardHistory(), 0, 0
+        while not game.done():
+            events = game.mjai_log
+            for event in events[offset:]:
+                if event['type'] != 'start_game':
+                    for client in clients:
+                        client.event(event)
+            offset = len(events)
+            moves = {}
+            for seat, obs in pending.items():
+                d = observe(obs,history=history)
+                self.assertEqual(tuple(clients[seat].passed), d.passed_since_riichi)
+                expected = d.legal[policy.act(d)]
+                request = dict(request_id=steps,observation=obs.serialize_to_base64(),
+                               possible_actions=[json.loads(a.to_mjai()) for a in d.legal])
+                reply = clients[seat].respond(request)
+                self.assertEqual(reply['request_id'],steps)
+                for k,v in json.loads(expected.to_mjai()).items():
+                    self.assertEqual(reply[k],v)
+                if reply['type']=='dahai':
+                    self.assertEqual(reply['tsumogiri'],expected.tile==d.drawn_tile)
+                moves[seat] = expected
+                steps += 1
+            history.record(pending,moves)
+            pending = game.step(moves)
+        self.assertGreater(steps,100)

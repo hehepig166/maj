@@ -3,3 +3,9 @@ name = "maj"
 version = "0.3.0"
 requires-python = ">=3.11,<3.14"
 dependencies = ["riichienv"]
+
+[project.optional-dependencies]
+riichilab = [
+    "python-socks[asyncio]>=2.4,<3",
+    "websockets>=15,<17",
+]
