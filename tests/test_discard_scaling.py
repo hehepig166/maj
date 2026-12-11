@@ -131,3 +131,24 @@ class DiscardScalingTests(unittest.TestCase):
                     rtol=0,
                     atol=0,
                 )
+
+    def test_value_direction_can_be_deployed_in_existing_transformer_head(self):
+        import torch
+        from maj.arena_discard import ChoiceModel
+        from scripts.fit_discard_value import estimate
+
+        torch.manual_seed(48)
+        model = ChoiceModel(3, "transformer").eval()
+        x = torch.randn(7, 3, 3)
+        mask = torch.ones(7, 3, dtype=torch.bool)
+        with torch.no_grad():
+            h = model.encoder(model.project(x), src_key_padding_mask=~mask)
+            d = (h[:, 1] - h[:, 0]).double()
+            r = torch.randn(7, dtype=torch.double)
+            w = estimate(d, r, 0.01)
+            old = model(x, mask)
+            model.score.weight.add_(8 * w.float()[None])
+            logits = model(x, mask)
+            torch.testing.assert_close(
+                logits, old + 8 * (h @ w.float()), atol=1e-5, rtol=1e-5
+            )

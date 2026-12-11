@@ -262,3 +262,26 @@ uv run --with torch --with numpy python -m scripts.train_paired_discards data/lo
 ```
 
 Use `--exploration efficiency` to also try the widest minimum-shanten discard when the parent gives up tile efficiency. The same outcome-based reward applies to both modes. The output contains sampled choices, training history, the development-selected `paired-discard.pt`, and the full independent match evaluation. The checkpoint works with the practice table's `--arena-checkpoint` option.
+
+### Run a resumable discard-RL scaling study
+
+Activate the training environment with PyTorch, NumPy and the dependencies in this checkout. From the repository root, pass an output directory on the workspace disk and the frozen imitation checkpoint.
+
+```sh
+bash scripts/run_discard_scaling.sh data/local/discard-scaling data/local/arena/uniform-transformer.pt
+```
+
+The default study trains on 512, 2,048 and 8,192 source hanchan with 1, 4 and 16 futures per decision. Each pair of candidate discards shares an undrawn wall. The initial future follows the native game. Later futures permute the remaining live draws while preserving the dead wall and concealed hands. The objective uses the actual paired hand-end payoff. The playing test uses complete Mahjong Soul hanchan. Every budget is fitted with two training shuffles and two learning rates. The runner writes the final paired comparisons and compute totals to `report.json`.
+
+- `data/` stores compressed rollout shards. The stored high-repeat arrays supply every smaller budget.
+- `fits/` stores per-epoch development scores, the selected policy, and recoverable optimizer and random-generator state for each cell.
+- `playing/` stores seat-rotated match outcomes on separate screening and confirmation walls. Run the same command again to resume from completed work.
+- Set `ROLLOUT_WORKERS`, `FIT_WORKERS` and `EVAL_WORKERS` to the number of processes available. A CUDA-enabled PyTorch environment can use `FIT_DEVICE=cuda FIT_WORKERS=1`. Rollouts and playing tests use CPU processes.
+
+An optional third argument is a JSON file overriding the default grid. For a quick end-to-end check, use `{"walls":[8,32],"futures":[1,4],"seeds":[47],"dev_walls":8,"diagnostic_walls":8,"screen_walls":8,"confirm_walls":16}`. User-defined wall ranges must be disjoint. To extend a run, retain the same parent, train/dev/diagnostic starts and maximum future count, and add larger training budgets. The collector appends new walls, including to a partial last shard. When a prior confirmation has already been read, choose fresh `screen_start` and `confirm_start` values and a new `PLAYING_DIR` for the extension. Set a new output directory when increasing the maximum futures per position. [Default budget and wall settings](scripts/discard_scaling_config.py).
+
+For the registered full grid, a second learner can reuse its cached returns. It fits a ridge-regression correction to the 48-dimensional frozen Transformer output and saves ordinary practice-table checkpoints. Run it in a separate output directory with the same parent.
+
+```sh
+python -m scripts.fit_discard_value data/local/discard-scaling/data data/local/discard-value data/local/arena/uniform-transformer.pt
+```
