@@ -252,3 +252,13 @@ uv run --with torch --with numpy python -m scripts.play --arena-checkpoint data/
 ```
 
 Open http://127.0.0.1:8768/ and look for `arena-uniform-transformer` under **Opponent model**. Use the same checkpoint and save path to resume.
+
+### Train discard choices with paired simulation
+
+Train a research challenger from a saved imitation checkpoint under Mahjong Soul rules. Each trial forces an alternative discard from an exact copy of the same table, then plays through hand and match end. The learner sees seat-visible action features. Use a separate output directory for each run.
+
+```sh
+uv run --with torch --with numpy python -m scripts.train_paired_discards data/local/paired-rl data/local/arena/uniform-transformer.pt --exploration runner-up --workers 8
+```
+
+Use `--exploration efficiency` to also try the widest minimum-shanten discard when the parent gives up tile efficiency. The same outcome-based reward applies to both modes. The output contains sampled choices, training history, the development-selected `paired-discard.pt`, and the full independent match evaluation. The checkpoint works with the practice table's `--arena-checkpoint` option.
