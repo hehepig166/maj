@@ -226,3 +226,21 @@ uv run --locked --extra riichilab python -m scripts.riichilab ranked --policy si
 For a longer session, set `--games N --stop-file data/local/arena.stop` when starting it. Create that file during play to finish the current game and exit before the next connection. If a connection is already waiting for a table, its game can still play. Remove the stop file before intentionally starting another session. Disconnecting mid-match can cause the server to substitute default moves for the rest of the game.
 
 Use a fresh output directory for each online run. Each JSONL file contains the seat, round starts including your own hand, settlements, server-reported final scores, and a final client summary with action receipts. Check `ended`, `requests` and `acks` for incomplete games, rejected actions or defaults. Compare placements across ranked hanchan and check the bot's profile for its published rating. Validation plays three draw-discard opponents and serves as a connectivity and legality check. [Ranked play](https://riichi.dev/docs/ranked) · [Ratings](https://riichi.dev/docs/rating).
+
+### Download public games and train an offline discard policy
+
+From the project root, download CLANNAD's ranked history and up to 64 recent games for each of the three published four-player leaders. The command uses public endpoints and caches complete compressed MJAI replays by game ID. Reuse a directory to reproduce a snapshot or choose a fresh directory for newer games. Check the operator's data terms for the game dates you download. [Research use](https://github.com/smly/RiichiEnv/discussions/224) · [Policy change](https://github.com/smly/RiichiEnv/discussions/286).
+
+```sh
+python3 -m scripts.fetch_arena_replays data/cache/arena
+```
+
+The four scorers use the same seat-visible candidate features. The replay trainer reserves the focal bot (CLANNAD by default) for the playing-history audit and splits the three experts' other games by game ID. Fitting and full-match evaluation require the optional PyTorch and NumPy packages.
+
+```sh
+uv run --with torch --with numpy python -m scripts.train_arena_discards prepare data/local/arena --cache data/cache/arena
+uv run --with torch --with numpy python -m scripts.train_arena_discards train data/local/arena
+uv run --with torch --with numpy python -m scripts.train_arena_discards evaluate data/local/arena
+```
+
+The training command writes dev-selected weights, validation curves and held-out prediction scores. The evaluation command plays both development winners against frozen situational-riichi on paired offline Tenhou walls. To compare direct terminal placement rewards, run `scripts.tune_arena_reward` with an output directory and the selected uniform checkpoint path from `selection.json`. The research agent can be instantiated with `maj.arena_discard.ArenaDiscard(checkpoint_path)`.

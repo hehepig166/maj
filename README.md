@@ -43,3 +43,5 @@ Scores and one-based ranks are returned in initial seat order. To implement a po
 | [configs/](configs/) | Seeds and parameters used by the scripts |
 | [data/](data/) | Recorded scores, ranks and training outputs in JSON |
 | [tests/](tests/) | Unit tests and fixed-deal rule checks |
+
+[Public RiichiLab replay downloads and offline policy training](STARTUP.md#download-public-games-and-train-an-offline-discard-policy) support comparisons of linear, MLP and Transformer discard policies.
