@@ -29,8 +29,17 @@ def main():
     )
     selection.add_argument('--arena-checkpoint', type=Path, metavar='FILE',
                            help='Load a trained arena discard checkpoint as the initial opponent.')
+    selection.add_argument('--push-checkpoint', type=Path, metavar='FILE',
+                           help='Load a trained push and wait-value JSON checkpoint.')
     parser.add_argument('--open', action='store_true')
     args = parser.parse_args()
+    if args.push_checkpoint:
+        from maj.push_value import PushValue
+        checkpoint = args.push_checkpoint
+        if not checkpoint.is_file():
+            parser.error(f'Checkpoint does not exist: {checkpoint}')
+        args.policy = 'push-' + checkpoint.stem
+        MATCH_POLICIES[args.policy] = partial(PushValue, json.loads(checkpoint.read_text()))
     if args.arena_checkpoint:
         checkpoint = args.arena_checkpoint.resolve()
         if not checkpoint.is_file():

@@ -306,3 +306,24 @@ python -m scripts.evaluate_hidden_discards data/local/discard-value/w8192-f16/po
 ```
 
 Completed shards can be reused when restarting in the same output directory. The training manifest records the parent digest. Each simulated choice shares future draws and concealed-hand perturbations across the candidate discards. The selected checkpoint uses only public observations during play. See `selection.json` for its filename scale and digest, `fit.json` for development losses, and `final-summary.json` for the wall-paired result from 100 games. Individual game outcomes are in `final/`.
+
+## Train and play the risk-aware challenger
+
+Use the research environment with PyTorch and NumPy. Run from the repository root with a fresh output directory on the training disk. The first two commands label immediate ron settlements and fit independent and shared risk and payment networks. The next two fit paired hand returns, then compare models in complete hanchan. The final two commands search over wait earnings and potential losses, then restrict the intervention to higher-risk decisions.
+
+```sh
+python -m scripts.collect_ron_cost data/local/risk --workers 8
+python -m scripts.fit_ron_cost data/local/risk
+python -m scripts.train_push_value data/local/risk/selected.json data/local/push --workers 8
+python -m scripts.evaluate_push_value data/local/push --workers 8
+python -m scripts.evaluate_push_value data/local/surplus --surplus-from data/local/push/combined-12.json --workers 8
+python -m scripts.evaluate_push_value data/local/target --surplus-from data/local/push/combined-12.json --workers 8 --targeted
+```
+
+Each evaluation writes `selection.json` before confirmation. The runs use fixed independent wall ranges. Rerunning with those ranges reproduces the study. Use fresh ranges to confirm a later tuning decision.
+
+To try the balanced policy with an independent save, run the command below and open [the practice table](http://127.0.0.1:8770/). Retain the same checkpoint and save path to resume. Expand **AI policy scores** to see estimated immediate ron risk, expected loss on the discard and payment on a win when ready.
+
+```sh
+python -m scripts.play --push-checkpoint data/local/target/balanced.json --save data/local/push-balanced.json --port 8770
+```
