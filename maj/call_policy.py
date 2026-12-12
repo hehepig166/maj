@@ -188,7 +188,13 @@ def situational_riichi():
     return policy(json.loads((POLICIES / 'situational_riichi.json').read_text()))
 
 
+def arena_scale_64():
+    from .arena_cpu import ReleasedDiscard
+    return ReleasedDiscard()
+
+
 MATCH_POLICIES = {
+    'arena-scale-64': arena_scale_64,
     'calls': CallPolicy.load, 'calls-v2': champion, 'hand-v1': hand_v1,
     'retreat-rl': partial(full_discard, 'retreat_rl.json'),
     'retreat-expert': partial(full_discard, 'retreat_expert.json'),

@@ -286,6 +286,16 @@ For the registered full grid, a second learner can reuse its cached returns. It 
 python -m scripts.fit_discard_value data/local/discard-scaling/data data/local/discard-value data/local/arena/uniform-transformer.pt
 ```
 
+## Play the released Transformer
+
+Choose **arena-scale-64** in **Opponent model**, or start a separate game with the packaged CPU model.
+
+```sh
+uv run --locked python -m scripts.play --policy arena-scale-64 --port 8769 --save data/local/arena-scale-64.json
+```
+
+The NumPy weights in `data/policies/arena_scale_64.npz` come from the selected ×64 checkpoint (SHA-256 `b720bbf7976b9743aa61442211e9fca99f5f4d349d5ca79b332e18420e0fcf4b`). Training and loading arbitrary PyTorch checkpoints still require PyTorch.
+
 ## Train with concealed-hand uncertainty
 
 Use the largest plain Transformer from the discard-value study as the parent checkpoint. The following commands train action-value heads, select a correction strength on separate walls and run the frozen choice in 100 held-out Mahjong Soul hanchan against situational-riichi.

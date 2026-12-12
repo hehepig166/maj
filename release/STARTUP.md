@@ -1,6 +1,8 @@
 # Deploy maj
 
-Extract the ZIP and open a terminal in the extracted `maj-v0.3.0` folder, alongside `uv.lock`. Installation needs a CPU, uv, and internet access to fetch Python 3.12 and any dependencies missing from the local cache. The model weights are already in the archive. [Install uv](https://docs.astral.sh/uv/getting-started/installation/).
+Extract the ZIP and open a terminal in the extracted `maj-v0.4.0` folder, alongside `uv.lock`. Installation needs a CPU, uv, and internet access to fetch Python 3.12 and any dependencies missing from the local cache. The model weights are already in the archive. [Install uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+Choose **arena-scale-64** from **Opponent model** to try the new challenger. It scores ordinary discards before anyone declares riichi. It uses situational-riichi for calls, declarations and responses to riichi. The locked installation includes NumPy for CPU inference.
 
 ## Host recorded games from a Git clone
 
@@ -12,7 +14,7 @@ cd maj
 bash release/server/setup.sh mahjong.example.com alice bob
 ```
 
-Replace the domain and player IDs. Enter each player's password when prompted. The launcher verifies the SHA-256 sidecar and builds the table image from the v0.3.0 ZIP in this checkout. Each account has an independent human-versus-three-AIs table, initially using situational-riichi. Share the HTTPS address and tell players that the host keeps their decisions and completed replays.
+Replace the domain and player IDs. Enter each player's password when prompted. The launcher verifies the SHA-256 sidecar and builds the table image from the v0.4.0 ZIP in this checkout. Each account has an independent human-versus-three-AIs table, initially using situational-riichi. Share the HTTPS address and tell players that the host keeps their decisions and completed replays.
 
 The server's local configuration and player data live in `data/local/server/`. Subsequent restarts use the saved configuration. Running setup again configures the full list of accounts and prompts for their passwords. Back up the records directory, including symlinks, outside this checkout before replacing the deployment.
 
@@ -34,10 +36,10 @@ docker compose exec -T table-alice python record_table.py export /records/finish
 
 The browser-based service gives each browser a private resumable table under `/mahjong/`. Every new hanchan starts with situational-riichi. Players can change opponents or choose **Start a new match** to abandon a match and start again. Confirming keeps the partial match in `matches/`. Completed replays use the same archive format as the account-based service above. A browser cookie identifies the table. Keep the records directory outside the web root and preserve cookies to resume the same game.
 
-Extract the v0.3.0 ZIP and install its locked environment as described above. Run the following from the extracted directory under a service account with a private writable records directory. Set `SITE_ORIGIN` to the exact public origin, including the scheme. The server binds only to loopback.
+Extract the v0.4.0 ZIP and run `uv sync --locked --python 3.12` inside the extracted directory. Run the following from the extracted directory under a service account with a private writable records directory. Set `SITE_ORIGIN` to the exact public origin, including the scheme. The server binds only to loopback.
 
 ```sh
-PYTHONPATH="$PWD" .venv/bin/python /path/to/maj/release/server/public_table.py \
+PYTHONPATH="$PWD" .venv/bin/python release/server/public_table.py \
   --origin "$SITE_ORIGIN" --records /var/lib/maj-table --port 18765
 ```
 
@@ -57,12 +59,12 @@ Run these commands on macOS, Linux or Windows.
 
 ```sh
 uv sync --locked --python 3.12
-uv run --locked python -m scripts.play --policy situational-riichi
+uv run --locked python -m scripts.play --policy arena-scale-64
 ```
 
 Open the [local table](http://127.0.0.1:8765/). **Opponent model** shows the active policy for the three opponents and your advisor. The table saves to `data/local/table.json`. Stop with Ctrl+C and run the same command to resume. To move a game to a new release, stop the server and copy that save into the same location in the new folder.
 
-To play one of the nine trained checkpoints, choose an A0–C2 entry in the opponent selector’s **RL tournament** group, or start a fresh table with `--policy rl-b0`. B0 is the fixed-opponent-pool challenger. The command above opens the situational-riichi policy on a fresh save.
+To play one of the nine trained checkpoints, choose an A0–C2 entry in the opponent selector’s **RL tournament** group, or start a fresh table with `--policy rl-b0`. B0 is the fixed-opponent-pool challenger. The command above opens arena-scale-64 on a fresh save.
 
 For a remote CPU host, run the same commands on the host. On your laptop, open an SSH tunnel using your host name, then open the [forwarded table](http://127.0.0.1:18765/).
 

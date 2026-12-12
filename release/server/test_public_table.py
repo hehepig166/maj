@@ -34,6 +34,7 @@ class PublicTableTest(unittest.TestCase):
             state = json.loads(payload)
             first = state['id']
             self.assertEqual(state['policy'], 'situational-riichi')
+            self.assertIn('arena-scale-64', state['models'])
             _, other, payload = request('state')
             self.assertNotEqual(first, json.loads(payload)['id'])
             self.assertNotEqual(cookie, other['Set-Cookie'].split(';')[0])
@@ -41,12 +42,12 @@ class PublicTableTest(unittest.TestCase):
             self.assertEqual(json.loads(request('state', cookie)[2])['id'], first)
             bad = request('move', cookie, dict(id=first, revision=0, action=0), 'http://other.test')
             self.assertEqual(bad[0], 403)
-            switched = request('model', cookie, dict(id=first, revision=0, policy='wait-value'))
+            switched = request('model', cookie, dict(id=first, revision=0, policy='arena-scale-64'))
             self.assertEqual(switched[0], 200)
             state = json.loads(switched[2])
             # Active games keep their chosen policy on restart.
             app = application(root, origin)
-            self.assertEqual(json.loads(request('state', cookie)[2])['policy'], 'wait-value')
+            self.assertEqual(json.loads(request('state', cookie)[2])['policy'], 'arena-scale-64')
             code, _, payload = request('move', cookie, dict(id=first, revision=state['revision'], action=0))
             self.assertEqual(code, 200)
             reset = dict(id=first, revision=json.loads(payload)['revision'])

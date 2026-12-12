@@ -1,4 +1,4 @@
-"""Serve the v0.3.0 game under /mahjong/ behind a buffering reverse proxy."""
+"""Serve the v0.4.0 game under /mahjong/ behind a buffering reverse proxy."""
 import argparse
 from functools import lru_cache
 from hashlib import sha256

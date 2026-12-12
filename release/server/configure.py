@@ -48,7 +48,7 @@ def main():
                        f"            header_up Origin http://127.0.0.1:{port}",
                        "            header_up -Authorization", "        }"])
         services[f"table-{player}"] = {
-            "image": "maj-recording:v0.3.0", "restart": "unless-stopped",
+            "image": "maj-recording:v0.4.0", "restart": "unless-stopped",
             "network_mode": "service:gateway", "user": f"{uid}:{gid}",
             "volumes": [f"./records/{player}:/records"],
             "command": ["--port", str(port), "--save", "/records/current.json",

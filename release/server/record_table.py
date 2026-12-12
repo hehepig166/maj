@@ -1,4 +1,4 @@
-"""Run the v0.3.0 table with one durable save per match."""
+"""Run the v0.4.0 table with one durable save per match."""
 import gzip
 import json
 import sys
@@ -25,7 +25,7 @@ class RecordingTable(Table):
                 temp = replay.with_suffix(".tmp")
                 with gzip.open(temp, "wt", encoding="utf-8") as out:
                     json.dump(dict(self.finished_replay(), table_id=self.id,
-                                   version="v0.3.0", initial_policy=self.initial_policy,
+                                   version="v0.4.0", initial_policy=self.initial_policy,
                                    policy_changes=self.policy_changes), out, separators=(",", ":"))
                 temp.replace(replay)
 
