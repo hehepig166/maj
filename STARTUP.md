@@ -285,3 +285,14 @@ For the registered full grid, a second learner can reuse its cached returns. It 
 ```sh
 python -m scripts.fit_discard_value data/local/discard-scaling/data data/local/discard-value data/local/arena/uniform-transformer.pt
 ```
+
+## Train with concealed-hand uncertainty
+
+Use the largest plain Transformer from the discard-value study as the parent checkpoint. The following commands train action-value heads, select a correction strength on separate walls and run the frozen choice in 100 held-out Mahjong Soul hanchan against situational-riichi.
+
+```sh
+python -m scripts.train_hidden_discards data/local/discard-value/w8192-f16/policy.pt data/local/hidden-discards --workers 8
+python -m scripts.evaluate_hidden_discards data/local/discard-value/w8192-f16/policy.pt data/local/hidden-discards --workers 8
+```
+
+Completed shards can be reused when restarting in the same output directory. The training manifest records the parent digest. Each simulated choice shares future draws and concealed-hand perturbations across the candidate discards. The selected checkpoint uses only public observations during play. See `selection.json` for its filename scale and digest, `fit.json` for development losses, and `final-summary.json` for the wall-paired result from 100 games. Individual game outcomes are in `final/`.

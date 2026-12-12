@@ -6,7 +6,7 @@ import math
 
 import torch
 from torch import nn
-from riichienv import ActionType as T
+from riichienv import ActionType as T, calculate_shanten
 from .call_policy import situational_riichi
 from .efficiency import RED, discard_options, unseen_counts, softmax
 from .environment import PolicyTrace
@@ -74,6 +74,31 @@ def inputs(d, baseline):
     return indices, rows, picked
 
 
+def public_value_features(d, indices, rows):
+    """Candidate-specific indicators for shape, public threats and standings."""
+    unseen = unseen_counts(d)
+    opponents = [s for s in range(4) if s != d.seat]
+    rivers = [set(t // 4 for t in river) for river in d.discards]
+    phase = min(1, len(d.discards[d.seat]) / 18)
+    relative = sum(d.scores[s] > d.scores[d.seat] for s in opponents) / 3
+    out = []
+    for i, row in zip(indices, rows):
+        tile = d.legal[i].tile
+        k = tile // 4
+        hand = list(d.hand)
+        hand.remove(tile)
+        distance = calculate_shanten(hand)
+        safe = sum(k in rivers[s] for s in opponents) / 3
+        exposed = sum(d.open_meld_counts[s] for s in opponents if k not in rivers[s]) / 6
+        ukeire = row[0] / 4
+        out.append([ukeire, row[8], row[1], row[10], ukeire * phase,
+                    ukeire * min(distance, 4) / 4, ukeire * relative,
+                    row[8] * phase, row[1] * relative, row[1] * phase,
+                    safe * phase, exposed * phase, (unseen[k] / 4) * phase,
+                    float(distance == 0), float(distance == 1)])
+    return out
+
+
 class ChoiceModel(nn.Module):
     def __init__(self, width, arch):
         super().__init__()
@@ -109,6 +134,7 @@ class ArenaDiscard:
         self.model = ChoiceModel(p["width"], p["arch"]).eval()
         self.model.load_state_dict(p["state"])
         self.base = situational_riichi()
+        self.public_value_weights = p.get("public_value_weights")
 
     def act(self, d):
         if not eligible(d):
@@ -119,6 +145,9 @@ class ArenaDiscard:
             logits = self.model(x, torch.ones(x.shape[:2], dtype=torch.bool))[
                 0
             ].tolist()
+        if self.public_value_weights is not None:
+            public = torch.tensor(public_value_features(d, indices, rows), dtype=x.dtype)
+            logits = (torch.tensor(logits) + public @ self.public_value_weights).tolist()
         if d.trace is not None:
             discard_options(d, range(len(d.legal)), allow_retreat=True)
             d.trace.scores.update(zip(indices, logits))
