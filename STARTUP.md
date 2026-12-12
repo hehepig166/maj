@@ -223,6 +223,14 @@ uv run --locked --extra riichilab python -m scripts.riichilab validate --policy 
 uv run --locked --extra riichilab python -m scripts.riichilab ranked --policy situational-riichi --games 1 --output data/local/arena-ranked-01
 ```
 
+For a 24-hour ranked session with the trained balanced policy on macOS, use the existing activated bot token. Keep the terminal open. The client prints its new log directory under `data/local/` and checks the deadline before each connection. A queued or active game may finish after the deadline.
+
+```sh
+caffeinate -i uv run --locked --extra riichilab python -m scripts.riichilab ranked --policy push-balanced --hours 24 --stop-file data/local/balanced.stop
+```
+
+To stop after the current game, run `touch data/local/balanced.stop` from the repository root in another terminal. Clear the stop file before starting another session. On Linux omit `caffeinate -i`. Use either `--hours` or `--games` to limit a ranked session.
+
 For a longer session, set `--games N --stop-file data/local/arena.stop` when starting it. Create that file during play to finish the current game and exit before the next connection. If a connection is already waiting for a table, its game can still play. Remove the stop file before intentionally starting another session. Disconnecting mid-match can cause the server to substitute default moves for the rest of the game.
 
 Use a fresh output directory for each online run. Each JSONL file contains the seat, round starts including your own hand, settlements, server-reported final scores, and a final client summary with action receipts. Check `ended`, `requests` and `acks` for incomplete games, rejected actions or defaults. Compare placements across ranked hanchan and check the bot's profile for its published rating. Validation plays three draw-discard opponents and serves as a connectivity and legality check. [Ranked play](https://riichi.dev/docs/ranked) · [Ratings](https://riichi.dev/docs/rating).

@@ -193,7 +193,13 @@ def arena_scale_64():
     return ReleasedDiscard()
 
 
+def push_balanced():
+    from .push_value import PushValue
+    return PushValue(json.loads((POLICIES / 'push_balanced.json').read_text()))
+
+
 MATCH_POLICIES = {
+    'push-balanced': push_balanced,
     'arena-scale-64': arena_scale_64,
     'calls': CallPolicy.load, 'calls-v2': champion, 'hand-v1': hand_v1,
     'retreat-rl': partial(full_discard, 'retreat_rl.json'),

@@ -60,3 +60,18 @@ class RiichiLabTests(unittest.TestCase):
         self.assertEqual(result['policy'], 'rl-b0')
         self.assertGreater(result['requests'], 100)
         self.assertEqual(sorted(result['ranks']), [1, 2, 3, 4])
+
+    def test_ranked_deadline_allows_already_queued_game_to_finish(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import AsyncMock, patch
+        from scripts import riichilab
+
+        with TemporaryDirectory() as folder:
+            args = ['riichilab', 'ranked', '--policy', 'push-balanced',
+                    '--hours', '24', '--output', folder]
+            with patch('sys.argv', args), patch.dict('os.environ', RIICHILAB_TOKEN='offline'), \
+                    patch.object(riichilab, 'monotonic', side_effect=[0, 0, 86399, 86400]), \
+                    patch.object(riichilab, 'run', new_callable=AsyncMock) as game:
+                riichilab.main()
+            self.assertEqual(game.await_count, 2)
+            self.assertEqual(game.await_args.args[3], 'push-balanced')
